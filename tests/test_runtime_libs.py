@@ -64,7 +64,8 @@ def test_install_and_repair_from_verified_sources(sandbox, monkeypatch, fallback
     outside.write_bytes(b"keep")
     lib.symlink_to(outside)
     assert engine.install() == record
-    assert not lib.is_symlink() and lib.read_bytes() == b"abc"
+    assert not lib.is_symlink()
+    assert lib.read_bytes() == b"abc"
     assert outside.read_bytes() == b"keep"
     assert requests == [s["url"] for s in sources[:1 + int(fallback)]]
 

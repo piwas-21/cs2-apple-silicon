@@ -21,6 +21,7 @@ SOURCES = (
 )
 
 # Use the actual regular members for ABI aliases. No archive link is followed.
+_SUFFIX = ".dylib"
 _CORE = """
 libMacportsLegacySupport libMoltenVK libSDL2-2.0.0 libffi.8 libfreetype.6
 libgmp.10 libgnutls.30 libiconv.2 libidn2.0 libinotify.0 libintl.8
@@ -48,9 +49,9 @@ _ALIASES = {
 
 def members(root: str) -> Dict[str, List[str]]:
     media = root + "GStreamer.framework/Versions/1.0/lib/"
-    paths = {root + x + ".dylib": [x + ".dylib"] for x in _CORE.split()}
-    paths.update({media + x + ".dylib": [x + ".dylib"] for x in _MEDIA.split()})
-    paths.update({root + k + ".dylib": [v + ".dylib" for v in names]
+    paths = {root + x + _SUFFIX: [x + _SUFFIX] for x in _CORE.split()}
+    paths.update({media + x + _SUFFIX: [x + _SUFFIX] for x in _MEDIA.split()})
+    paths.update({root + k + _SUFFIX: [v + _SUFFIX for v in names]
                   for k, names in _ALIASES.items()})
     return paths
 
