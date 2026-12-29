@@ -21,6 +21,9 @@ Treat proposed thresholds and estimates here as planning choices, not measuremen
   **CONFIRMED** on one M2 Pro with macOS 27.3.1, the three Rust tests passed,
   the app signature verified, and the window displayed and refreshed CPU, GPU,
   RAM, system, Rosetta file and free space observations. Other Macs are **UNKNOWN**.
+- **T-046, T-049, T-051 and T-053** have a [first device record](../../research/native-check-2026-12-29.md)
+  covering local signatures, first-run outcomes, CPU architectures and diagnostic timing.
+  There is no game performance verdict for the new package set.
 
 ## Delivery sequence
 
