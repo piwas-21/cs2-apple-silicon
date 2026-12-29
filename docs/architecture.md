@@ -17,7 +17,7 @@ Free software end to end. The Steam client runs **inside** the bottle — macOS 
 │ Sikarugir Wine 10.0   (WS12WineSikarugir10.0_6, LGPL-2.1)      │
 │   `wine-10.0 (Sikarugir)` · the ONLY engine of three measured  │
 │   that renders Steam, passes its websocket check AND exports   │
-│   the winemac.drv API DXMT needs · needs the wrapper dylibs    │
+│   the winemac.drv API DXMT needs · needs the support dylibs    │
 │   Win32 → macOS · cs2.exe compat mode = Windows 8 (audio fix)  │
 │   ├─ DXMT  v0.80  (MIT)        DirectX 11 → Metal              │
 │   │    builtin build: lives in lib/wine, NOT in the prefix,    │
@@ -72,18 +72,16 @@ fault; each of those was eliminated by experiment.
 
 ## How the stack is obtained — and why it is not Homebrew
 
-**Two archives plus the wrapper dylibs, all checksummed, no package manager.** MEASURED and installed on the machine
-of record 2026-08-24
-([../research/wine-dxmt-install-findings-2026-08-24.md](../research/wine-dxmt-install-findings-2026-08-24.md),
-[reference/toolchain.md](reference/toolchain.md)):
+See the [toolchain and checksums](reference/toolchain.md) and the
+[2026-12-29 library selection](../research/runtime-support-2026-12-29.md).
 
 | Component | Source | Bytes | SHA-256 |
 |---|---|---|---|
 | **Sikarugir Wine 10.0** | `Sikarugir-App/Engines` v1.0 → `WS12WineSikarugir10.0_6.tar.xz` | 166 304 096 | `9da7ee0c…6091b2` |
-| Wrapper dylibs (**required**) | `Sikarugir-App/Wrapper` v1.0 → `Template-1.0.11.tar.xz` | 84 533 420 | `9fa15479…6ccb8a` |
+| Support libraries | Gcenx 11.23 Devel or Staging | 225 802 776 or 228 346 412 | `65b8b5c9…d23a40` or `a0ed1eb9…5eed63` |
 | DXMT **v0.80 builtin** | `3Shain/DXMT` → `dxmt-v0.80-builtin.tar.gz` | 18 681 669 | `8f260e36…64529d` |
 
-The wrapper dylibs are a **packaging dependency, not an extra**: without `Contents/Frameworks/*.dylib` staged into
+The engine requires support libraries. Without `libinotify.0.dylib` in
 `<engine>/lib/`, `wineserver` aborts with `Library not loaded: @rpath/libinotify.0.dylib` and nothing starts.
 `cs2kit engine install` fetches the engine, verifies its digest, extracts it and stages those dylibs in one step.
 
@@ -110,7 +108,7 @@ the override rule cannot drift apart.
 | CS2 | Valve | proprietary | **Read-only, byte-identical forever.** Enforced by T-021. |
 | Steam client | Valve | proprietary | Install it. Never wrap or automate its authentication. |
 | Wine | WineHQ / Sikarugir-App | LGPL-2.1 | Configure via recipe; report bugs upstream; don't fork. The user downloads the engine (`cs2kit engine install`). |
-| Wine wrapper dylibs | Sikarugir-App (Wineskin lineage) | mixed FOSS | Stage them beside the engine, or `wineserver` will not start. Downloaded by the user. |
+| Wine support dylibs | Gcenx 11.23 | mixed FOSS | Stage them beside the engine, or `wineserver` will not start. Downloaded by the user. |
 | DXMT | 3Shain / CodeWeavers | **MIT** (v0.80; **LGPL from v0.81**) | **Our critical dependency.** Configure, track, upstream bugs. The user downloads the tarball. |
 | MSync | marzent | LGPL-2.1 | Enable, configure. |
 | Rosetta 2 | Apple | proprietary | Monitor the deprecation clock. Zero control. |

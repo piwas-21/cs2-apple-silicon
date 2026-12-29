@@ -60,23 +60,6 @@ def test_extract_and_find_bundle(tmp_path):
     assert bundle is not None and (bundle / "bin" / "wine").is_file()
 
 
-def test_stage_dylibs_is_required_and_idempotent(tmp_path):
-    archive = make_engine_archive(tmp_path)
-    dest = tmp_path / "out"
-    engine.extract(archive, dest)
-    bundle = engine.find_bundle(dest, engine.ENGINES["sikarugir-10"])
-    frameworks = tmp_path / "fw"
-    frameworks.mkdir()
-    with pytest.raises(engine.EngineError):
-        engine.stage_dylibs(bundle, frameworks)          # nothing to stage is an error
-    (frameworks / "libinotify.0.dylib").write_bytes(b"x")
-    (frameworks / "libgnutls.30.dylib").write_bytes(b"y")
-    staged = engine.stage_dylibs(bundle, frameworks)
-    assert sorted(staged) == ["libgnutls.30.dylib", "libinotify.0.dylib"]
-    assert (bundle / "lib" / "libinotify.0.dylib").is_file()
-    assert engine.stage_dylibs(bundle, frameworks) == staged   # idempotent
-
-
 def test_app_bundle_is_double_clickable_and_guarded(sandbox, tmp_path, cs2_tree):
     wine_root = tmp_path / "wine"
     (wine_root / "bin").mkdir(parents=True)
@@ -116,11 +99,12 @@ def test_app_prefers_native_applet_and_preserves_identity(sandbox, tmp_path, mon
     import plistlib
     from types import SimpleNamespace
 
-    dest = tmp_path / "CS2Kit.app"
+    dest = tmp_path / "Applications" / "CS2Kit.app"
     calls = []
 
     def compile_app(path, prefix, profile, stop=False):
         assert stop is False
+        assert path.parent.is_dir()
         calls.append((prefix, profile))
         resources = path / "Contents" / "Resources"
         resources.mkdir(parents=True)

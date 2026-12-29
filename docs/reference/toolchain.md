@@ -1,8 +1,8 @@
 # T-004 — Toolchain of record
 
-Everything here was **downloaded, checksummed and installed on the machine of record on 2026-08-24**.
-Nothing in this file is a plan: if a value is here, it was measured on that machine. Reproduce the stack by
-running the commands in order — no Homebrew, no admin rights, no paid software.
+The original measurements date to 2026-08-24. The 2026-12-29
+[installer repair](../../research/runtime-support-2026-12-29.md) changes the library source.
+Use the following commands to reproduce the current install.
 
 **Why not Homebrew:** the plan's original command, `brew install --cask gcenx/wine/wine-crossover`, no longer
 exists (the cask was deleted from the tap on **2026-04-16**, and it had shipped Wine **8.0.1**, not 11.x).
@@ -10,7 +10,7 @@ Homebrew's own `wine-stable` / `wine@staging` casks are **deprecated for failing
 disabled on 2026-09-01**. A tarball has neither problem. See
 [research/wine-dxmt-install-findings-2026-08-24.md](../../research/wine-dxmt-install-findings-2026-08-24.md).
 
-**Why not the WineHQ/Gcenx tarball either:** it cannot run this stack. Gcenx Wine 11.15 exports no `winemac.drv`
+**Why we use Gcenx only for support libraries:** it cannot run this stack. Gcenx Wine 11.15 exports no `winemac.drv`
 symbols, so DXMT cannot create a Metal view — CS2 prints *"Failed to create metal view, it seems like your Wine has
 no exported symbols needed by DXMT"* and Steam's own window renders black. MEASURED, with the experiment table, in
 [research/steam-black-window-2026-08-24.md](../../research/steam-black-window-2026-08-24.md).
@@ -20,9 +20,9 @@ no exported symbols needed by DXMT"* and Steam's own window renders black. MEASU
 | Component | Version | Licence | Size | Source |
 |---|---|---|---|---|
 | Wine — **the one that works** | **Sikarugir Wine 10.0** (`wine-10.0 (Sikarugir)`) | LGPL-2.1 | 166 304 096 B (159 MiB) | [Sikarugir-App/Engines v1.0](https://github.com/Sikarugir-App/Engines/releases/tag/v1.0), `WS12WineSikarugir10.0_6.tar.xz` — listed in the project's own [EngineList.txt](https://raw.githubusercontent.com/Sikarugir-App/Engines/main/EngineList.txt) |
-| Wine wrapper dylibs (**required** by the engine) | Template 1.0.11 | mixed FOSS | 84 533 420 B (81 MiB) | [Sikarugir-App/Wrapper v1.0](https://github.com/Sikarugir-App/Wrapper/releases/tag/v1.0) — `Contents/Frameworks/*.dylib` staged into `<engine>/lib/`, or `wineserver` dies on `libinotify.0.dylib` |
+| Support libraries | Gcenx 11.23 Devel or Staging | mixed | 225 802 776 B or 228 346 412 B | [11.23 archives](https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.23), selected libraries only |
 | DXMT (builtin build) | **v0.80** | **MIT** (v0.81+ will be LGPL) | 18 681 669 B (18 MiB) | [3Shain/DXMT v0.80](https://github.com/3Shain/DXMT/releases/tag/v0.80), released 2026-04-23 |
-| Windows Steam client | build **1785799196** | proprietary (Valve) | 2 380 800 B installer | `https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe` |
+| Windows Steam client | build **1785799196** | proprietary (Valve) | 2 380 800 B installer | `https://cdn.cloudflare.steamstatic.com/client/installer/SteamSetup.exe` |
 | MSync | in-tree | LGPL-2.1 | — | Wine build above (`WINEMSYNC=1`) |
 | Rosetta 2 | system | Apple | — | `softwareupdate --install-rosetta --agree-to-license` |
 
@@ -40,7 +40,8 @@ no exported symbols needed by DXMT"* and Steam's own window renders black. MEASU
 
 ```
 9da7ee0cbf386522f3a9906943726d9c3c125dbbd9ab120e3cde80e88d6091b2  WS12WineSikarugir10.0_6.tar.xz
-9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a  Template-1.0.11.tar.xz
+65b8b5c9a3efce2c9048e3f1210d2e16800266fd641b4ed608a74332fad23a40  wine-devel-11.23-macos-x64.tar.xz
+a0ed1eb91bdb90e255c62c4ad60521ac4b7b88bbb8759775c61d8921ef5eed63  wine-staging-11.23-macos-x64.tar.xz
 8f260e36b5739e68f3bad613381441385c4dc7b85b78ba8de653d5a6a264529d  dxmt-v0.80-builtin.tar.gz
 7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb  SteamSetup.exe
 ```
@@ -53,12 +54,12 @@ a8c50d0e14fb7982a21506287e1e41e1990fe77c74fa2a32da7dbcf7b21de1e2  wine-staging-1
 ```
 
 `SteamSetup.exe` is a moving target — Valve replaces it in place. The digest above is what that URL served on
-2026-08-24; a different digest is not a fault, it is a newer installer.
+2026-08-24; stop and verify the source independently if the digest changes.
 
 ## Reproduce it
 
 ```bash
-# 1. The engine: download, verify, extract, and stage the wrapper dylibs beside it.
+# 1. The engine: download, verify, extract, and stage the support dylibs beside it.
 cs2kit engine list                                  # the three engines and the measured verdicts
 cs2kit engine install                               # defaults to sikarugir-10
 
@@ -84,27 +85,6 @@ cs2kit bottle create --dxmt ~/CS2/dxmt/v0.80 --wine-root "$WINE_ROOT"
 cs2kit doctor                                       # DXMT and 'winemac.drv exports' must read PASS
 ```
 
-<details>
-<summary><b>Without <code>cs2kit engine install</code></b> — the same thing by hand</summary>
-
-```bash
-mkdir -p ~/CS2/downloads && cd ~/CS2/downloads
-curl -fL -O https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineSikarugir10.0_6.tar.xz
-curl -fL -O https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz
-shasum -a 256 -c <<'SUMS'
-9da7ee0cbf386522f3a9906943726d9c3c125dbbd9ab120e3cde80e88d6091b2  WS12WineSikarugir10.0_6.tar.xz
-9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a  Template-1.0.11.tar.xz
-SUMS
-
-mkdir -p ~/CS2/engine
-tar -xJf WS12WineSikarugir10.0_6.tar.xz -C ~/CS2/engine     # -> ~/CS2/engine/wswine.bundle
-tar -xJf Template-1.0.11.tar.xz          -C ~/CS2/engine     # -> ~/CS2/engine/Template-1.0.11.app
-cp ~/CS2/engine/Template-1.0.11.app/Contents/Frameworks/*.dylib ~/CS2/engine/wswine.bundle/lib/
-
-export WINE_ROOT="$HOME/CS2/engine/wswine.bundle"
-```
-</details>
-
 ## Installed layout (what `cs2kit bottle create` actually did)
 
 `dxmt.build: builtin` in `profiles/bottle-recipe.yaml` means the DLLs belong to **Wine**, not to the prefix, and
@@ -114,7 +94,7 @@ the `d3d11`/`dxgi` overrides must stay **off** — DXMT's wiki: *"Ensure these d
 ```
 $WINE_ROOT/                                  wine-10.0 (Sikarugir)
   bin/wine
-  lib/*.dylib                                the wrapper's dylibs; without them wineserver aborts
+  lib/*.dylib                                the support dylibs; without them wineserver aborts
   lib/wine/x86_64-unix/winemac.so            exports _macdrv_functions  <- the reason this engine works
   lib/wine/x86_64-unix/winemetal.so          DXMT's Metal backend (unix side)
   lib/wine/x86_64-windows/{d3d11,dxgi,d3d10core,winemetal}.dll

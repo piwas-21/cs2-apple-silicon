@@ -13,6 +13,10 @@ ROOT = Path(__file__).resolve().parent.parent
 #: Digests we have computed ourselves, with what they belong to. Adding a row
 #: here is a deliberate act: it means someone ran `shasum -a 256` on the file.
 KNOWN_DIGESTS = {
+    "65b8b5c9a3efce2c9048e3f1210d2e16800266fd641b4ed608a74332fad23a40":
+        "wine-devel-11.23-macos-x64.tar.xz - support libraries only",
+    "a0ed1eb91bdb90e255c62c4ad60521ac4b7b88bbb8759775c61d8921ef5eed63":
+        "wine-staging-11.23-macos-x64.tar.xz - support libraries only",
     "9da7ee0cbf386522f3a9906943726d9c3c125dbbd9ab120e3cde80e88d6091b2":
         "WS12WineSikarugir10.0_6.tar.xz - the engine of record",
     "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a":

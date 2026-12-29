@@ -10,24 +10,18 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
+import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from cs2kit import runtime_libs
 from cs2kit.archive import UnsafeArchive, unpack
 from cs2kit.util import EXIT_OK, emit_error, run, state_dir
-
-#: Wrapper dylibs the Sikarugir/CrossOver engines link against. Without them
-#: `wineserver` aborts with `Library not loaded: @rpath/libinotify.0.dylib`.
-DYLIB_BUNDLE = {
-    "url": "https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz",
-    "sha256": "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a",
-    "member_dir": "Contents/Frameworks",
-}
 
 
 @dataclass
@@ -63,7 +57,7 @@ ENGINES: Dict[str, Engine] = {
             "loopback websocket - 'Unexpected transport error (0x3008)', login impossible"),
     "gcenx-11": Engine(
         name="gcenx-11", version="wine-11.15 (staging)",
-        url="https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.15/wine-staging-11.15-osx64.tar.xz",
+        url="https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.15/wine-staging-11.15-macos-x64.tar.xz",
         sha256="a8c50d0e14fb7982a21506287e1e41e1990fe77c74fa2a32da7dbcf7b21de1e2",
         verdict="broken", bundle_dir="Wine Staging.app/Contents/Resources/wine",
         why="exports no winemac.drv symbols, so DXMT fails with 'Failed to create metal view'; "
@@ -75,6 +69,10 @@ RECOMMENDED = "sikarugir-10"
 
 class EngineError(RuntimeError):
     pass
+
+
+class DownloadUnavailable(EngineError):
+    """Network or HTTP error. Integrity and extraction errors must never fall back."""
 
 
 class _HTTPSRedirect(urllib.request.HTTPRedirectHandler):
@@ -102,8 +100,10 @@ def _fetch(url: str, tmp: Path, progress=None) -> None:
     curl = _which("curl")
     if curl:
         proc = run([curl, "-fL", "--proto", "=https", "--proto-redir", "=https",
-                    "--retry", "3", "--connect-timeout", "30",
+                    "--write-out", "%{http_code}", "--retry", "3", "--connect-timeout", "30",
                     "-o", str(tmp), url], timeout=3600)
+        if proc.out in ("404", "410"):
+            raise DownloadUnavailable(f"HTTP {proc.out}")
         if proc.ok and tmp.exists() and tmp.stat().st_size:
             return
     opener = urllib.request.build_opener(_HTTPSRedirect())
@@ -126,7 +126,12 @@ def download(url: str, dest: Path, sha256: Optional[str] = None,
         with tempfile.NamedTemporaryFile(prefix=".download-", dir=str(dest.parent), delete=False) as file:
             tmp = Path(file.name)
         try:
-            _fetch(url, tmp, progress)
+            try:
+                _fetch(url, tmp, progress)
+            except (DownloadUnavailable, urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+                raise DownloadUnavailable(
+                    f"{dest.name}: {exc}. Check your network and update CS2Kit before retrying."
+                ) from exc
             if sha256 and sha256_of(tmp) != sha256:
                 raise EngineError(f"{dest.name}: downloaded sha256 does not match the recorded {sha256}")
             tmp.replace(dest)
@@ -154,22 +159,26 @@ def extract(archive: Path, dest: Path) -> Path:
         raise EngineError(str(exc)) from exc
 
 
-def stage_dylibs(engine_root: Path, source: Path) -> List[str]:
-    """Copy the wrapper's dylibs next to the engine.
+def _support_archive(log):
+    sources = sorted(runtime_libs.SOURCES,
+                     key=lambda s: not (engines_dir() / Path(s["url"]).name).exists())
+    failures = []
+    for source in sources:
+        path = engines_dir() / Path(source["url"]).name
+        log(f"checking support libraries from {path.name}")
+        try:
+            return download(source["url"], path, source["sha256"]), source
+        except DownloadUnavailable as exc:
+            failures.append(str(exc))
+            log(str(exc))
+    raise DownloadUnavailable("No pinned library source available. " + " ".join(failures))
 
-    The Sikarugir engines resolve `@rpath` against `<bundle>/lib`; without these
-    `wineserver` aborts before Wine ever starts."""
-    lib = Path(engine_root) / "lib"
-    lib.mkdir(parents=True, exist_ok=True)
-    copied = []
-    for dylib in sorted(Path(source).rglob("*.dylib")):
-        target = lib / dylib.name
-        if not target.exists():
-            shutil.copy2(dylib, target)
-        copied.append(dylib.name)
-    if not copied:
-        raise EngineError(f"{source}: no .dylib files found to stage")
-    return copied
+
+def _select_support(support: Path, root: str, stage: Path) -> None:
+    try:
+        runtime_libs.select(support, root, stage)
+    except (UnsafeArchive, tarfile.TarError, EOFError) as exc:
+        raise EngineError(f"{support.name}: {exc}") from exc
 
 
 def find_bundle(root: Path, engine: Engine) -> Optional[Path]:
@@ -201,23 +210,25 @@ def install(name: str = RECOMMENDED, dest: Optional[Path] = None,
     log(f"fetching {engine.url}")
     download(engine.url, archive, engine.sha256)
     log(f"sha256 {sha256_of(archive)}")
-    extract(archive, root)
-    bundle = find_bundle(root, engine)
-    if bundle is None:
-        raise EngineError(f"{root}: no bin/wine found after extracting {archive.name}")
+    root.parent.mkdir(parents=True, exist_ok=True)
     staged: List[str] = []
-    if engine.needs_dylibs:
-        wrapper = engines_dir() / Path(DYLIB_BUNDLE["url"]).name
-        log(f"fetching wrapper dylibs {DYLIB_BUNDLE['url']}")
-        download(DYLIB_BUNDLE["url"], wrapper, DYLIB_BUNDLE["sha256"])
-        wdir = engines_dir() / "wrapper"
-        extract(wrapper, wdir)
-        staged = stage_dylibs(bundle, wdir)
-        log(f"staged {len(staged)} dylib(s) into {bundle / 'lib'}")
+    source = None
+    with tempfile.TemporaryDirectory(dir=root.parent, prefix=".cs2kit-libs-") as scratch:
+        if engine.needs_dylibs:
+            support, source = _support_archive(log)
+            _select_support(support, source["root"], Path(scratch))
+        log(f"extracting {archive.name}")
+        extract(archive, root)
+        bundle = find_bundle(root, engine)
+        if bundle is None:
+            raise EngineError(f"{root}: no bin/wine found after extracting {archive.name}")
+        if source:
+            staged = runtime_libs.publish(bundle, Path(scratch))
+            log(f"staged {len(staged)} dylib(s) into {bundle / 'lib'}")
     if not keep_archive:
         archive.unlink(missing_ok=True)
     record = {"engine": name, "wine_root": str(bundle), "version": engine.version,
-              "sha256": sha256_of(archive) if archive.exists() else None, "dylibs": len(staged)}
+              "sha256": engine.sha256, "dylibs": len(staged), "support": source}
     (root / "cs2kit-engine.json").write_text(json.dumps(record, indent=2) + "\n")
     return record
 
