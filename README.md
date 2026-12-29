@@ -78,6 +78,7 @@ Apple Silicon Mac · macOS 13+ · Rosetta 2 · ~90 GB free · a Steam account th
 
 | | |
 |---|---|
+| [Native app delivery plan](docs/project/native-roadmap.md) | [Read-only developer preview](native/README.md) |
 | Full install walkthrough | [docs/install.md](docs/install.md) |
 | Remove CS2Kit and choose what to keep | [docs/uninstall.md](docs/uninstall.md) |
 | Every command | [docs/cli-reference.md](docs/cli-reference.md) |
