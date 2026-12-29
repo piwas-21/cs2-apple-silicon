@@ -112,7 +112,7 @@ def test_quit_launchers_execute_only_stop_with_the_selected_prefix(sandbox, monk
 
 
 def test_every_executable_download_has_a_recorded_checksum():
-    assert engine.DYLIB_BUNDLE["sha256"]
+    assert all(source["sha256"] for source in engine.runtime_libs.SOURCES)
     assert setup.STEAM_SETUP["sha256"]
     assert setup.DXMT_RELEASE["sha256"]
     assert all(entry.sha256 for entry in engine.ENGINES.values())

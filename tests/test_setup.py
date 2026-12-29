@@ -75,3 +75,53 @@ def test_install_dxmt_reuses_an_existing_unpack(monkeypatch, tmp_path):
 
     monkeypatch.setattr(engine, "download", fail)
     assert setup.install_dxmt(log=lambda m: None) == unpacked.parent
+
+
+def test_new_bottle_steam_override_is_scoped_and_respects_proxies(sandbox, monkeypatch):
+    from cs2kit.util import Proc
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    calls = []
+    def add(runner, key, name, value):
+        calls.append((runner.prefix, key, name, value))
+        return Proc(0, "", "")
+
+    monkeypatch.setattr(setup.bottle.WineRunner, "reg_add", add)
+    for result in (Proc(1, "", ""), Proc(0, "", ""),
+                   Proc(0, "<dictionary> {\n ProxyAutoDiscoveryEnable : 1\n}", ""),
+                   Proc(0, "<dictionary> {\n HTTPSEnable : 1\n}", "")):
+        monkeypatch.setattr(setup, "run", lambda *a, **k: result)
+        setup.configure_steam_network(sandbox.prefix, sandbox.root)
+    monkeypatch.setattr(setup, "run", lambda *a, **k: Proc(0, "<dictionary> {\n}", ""))
+    monkeypatch.setenv("https_proxy", "https://proxy.invalid")
+    setup.configure_steam_network(sandbox.prefix, sandbox.root)
+    assert not calls
+    monkeypatch.delenv("https_proxy")
+    setup.configure_steam_network(sandbox.prefix, sandbox.root)
+    assert calls == [(sandbox.prefix, setup.bottle.WINE_KEY + r"\AppDefaults\steam.exe\DllOverrides",
+                      "winhttp", "")]
+
+
+def test_setup_limits_network_change_to_new_direct_bottle(sandbox, monkeypatch):
+    from cs2kit import cli
+    monkeypatch.setattr(setup, "preflight", lambda: [])
+    monkeypatch.setattr(engine, "install", lambda *a, **k: {
+        "wine_root": str(sandbox.root / "engine"), "version": "fixture"})
+    monkeypatch.setattr(setup, "install_dxmt", lambda: sandbox.root / "dxmt")
+    monkeypatch.setattr(setup, "install_steam_client", lambda *a, **k: None)
+    monkeypatch.setattr(setup.bottle, "create", lambda *a, **k: None)
+    monkeypatch.setattr(setup.bottle, "migrate_macos_install", lambda: {"moved": []})
+    monkeypatch.setattr(setup.bottle, "link_steamapps", lambda prefix: {"target": "library"})
+    monkeypatch.setattr(setup.app_mod, "build_app", lambda *a, **k: {"app": "fixture.app"})
+    monkeypatch.setattr(setup.os, "environ", dict(setup.os.environ))
+    calls = []
+    monkeypatch.setattr(setup, "configure_steam_network", lambda p, w: calls.append(p))
+    parser = cli.build_parser()
+    assert setup.cmd_setup(parser.parse_args(["setup", "--keep-winhttp"])) == EXIT_OK
+    assert not calls
+    assert setup.cmd_setup(parser.parse_args(["setup"])) == EXIT_OK
+    assert calls == [sandbox.prefix]
+    (sandbox.prefix / "system.reg").touch()
+    assert setup.cmd_setup(parser.parse_args(["setup"])) == EXIT_OK
+    assert calls == [sandbox.prefix]

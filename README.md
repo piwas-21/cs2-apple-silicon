@@ -20,6 +20,10 @@ cd cs2-apple-silicon
 That fetches the Wine build that works, fetches DXMT, builds the bottle, installs the Windows Steam
 client and writes a **Counter-Strike 2 app in your Applications folder**. Takes about 10 minutes.
 
+**Recovering from a Template 1.0.11 download error?** Run `git pull --ff-only` in your clean
+default-branch checkout, then `./bin/cs2kit setup`. Keep your cache. The
+[updated installer](docs/reference/toolchain.md) verifies and reuses the Wine download.
+
 If setup reports missing `lzma` support, use the [python.org macOS installer](https://www.python.org/downloads/macos/)
 and rerun `./bin/cs2kit setup`. Setup checks and reuses cached Wine downloads.
 

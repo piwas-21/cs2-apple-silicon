@@ -696,25 +696,19 @@ mattered, and all nine left the window black.
 **Symptom.** Nothing starts. `wine --version` may work, but the first command that needs a server aborts with a
 dyld error naming `@rpath/libinotify.0.dylib` (or another `lib*.dylib`).
 
-**Cause.** The Sikarugir/CrossOver engines link against wrapper dylibs that are **not inside the engine archive**.
-They ship in the wrapper template, and the engine resolves `@rpath` to its own `lib/` directory. This is a
-**packaging dependency, not an optional extra**. CONFIRMED 2026-08-24.
+**Cause.** The engine needs additional libraries. Older releases requested a template
+that disappeared upstream. A previously downloaded copy can hide the problem.
 
-**One-command check.**
-
-```bash
-ls "$WINE_ROOT/lib" | grep -c dylib      # 0 means they were never staged
-```
-
-**Fix.**
+**Fix.** Quit the bottle and update a clean default-branch checkout. Setup can reuse your verified
+Wine download and finish the other steps. Keep the existing prefix and library.
 
 ```bash
-cs2kit engine install       # fetches Template-1.0.11.tar.xz and stages Contents/Frameworks/*.dylib for you
+git pull --ff-only
+./bin/cs2kit setup
 ```
 
-By hand: download
-`https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz`, extract it, and copy
-`Template-1.0.11.app/Contents/Frameworks/*.dylib` into `$WINE_ROOT/lib/`.
+If both [pinned support packages](reference/toolchain.md) are unavailable, report the filenames
+and HTTP status. For a checksum failure, stop and check for a reviewed update.
 
 **Evidence.** [../research/steam-black-window-2026-08-24.md](../research/steam-black-window-2026-08-24.md),
 *"The Wine that works, and where it comes from"*; [reference/toolchain.md](reference/toolchain.md).

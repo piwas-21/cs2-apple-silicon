@@ -86,6 +86,23 @@ def wine_env(prefix: Path, wine_root: Path) -> Dict[str, str]:
             "PATH": f"{Path(wine_root) / 'bin'}:{os.environ.get('PATH', '')}"}
 
 
+def configure_steam_network(prefix: Path, wine_root: Path, log=print) -> None:
+    """Avoid Wine proxy auto-discovery stalls on a new direct-connect bottle."""
+    proxy_vars = {"http_proxy", "https_proxy", "all_proxy"}
+    if any(key.lower() in proxy_vars and value for key, value in os.environ.items()):
+        return
+    proxy = run(["/usr/sbin/scutil", "--proxy"], timeout=10)
+    if not proxy.ok or "<dictionary>" not in proxy.out or re.search(
+            r"Enable\s*:\s*1\b", proxy.out):
+        return
+    runner = bottle.WineRunner(prefix, wine_env(prefix, wine_root), wine=str(wine_root / "bin/wine"))
+    key = bottle.WINE_KEY + r"\AppDefaults\steam.exe\DllOverrides"
+    log("    using Steam's network fallback in this new bottle (no system proxy detected)")
+    if not runner.reg_add(key, "winhttp", "").ok:
+        raise SetupError("Could not configure Steam networking in the new bottle. "
+                         "Check Wine permissions before starting Steam.")
+
+
 def plan(args) -> List[str]:
     return [
         "check the machine (arch, Rosetta, disk)",
@@ -143,7 +160,10 @@ def cmd_setup(args) -> int:
         print(f"  4/7  bottle at {prefix}")
         rec = recipe_mod.load_default()
         os.environ.update(wine_env(prefix, wine_root))
+        fresh = not bottle.exists(prefix)
         bottle.create(rec, prefix=prefix, dxmt_source=dxmt_dir, wine=wine_root)
+        if fresh and not args.keep_winhttp:
+            configure_steam_network(prefix, wine_root)
 
         print("  5/7  Windows Steam client")
         install_steam_client(prefix, wine_root,
@@ -187,6 +207,8 @@ def register(subparsers) -> None:
     parser.add_argument("--app-dest", default=default_app)
     parser.add_argument("--steam-installer-sha256", dest="steam_installer_sha256",
                         help="explicit expected SHA-256 for a verified newer Steam installer; never bypasses verification")
+    parser.add_argument("--keep-winhttp", action="store_true",
+                        help="leave Steam proxy discovery unchanged for a new bottle")
     parser.add_argument("--dry-run", action="store_true", help="print the plan and stop")
     parser.add_argument("--json", action="store_true")
     parser.set_defaults(func=cmd_setup)

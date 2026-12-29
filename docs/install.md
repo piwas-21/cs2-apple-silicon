@@ -19,7 +19,15 @@ cd cs2-apple-silicon
 6. moves any CS2 you already have into a **bottle-only Steam library** (see the warning below)
 7. writes **CS2Kit.app** into your Applications folder
 
-Re-running it is safe: each step is skipped if it is already done.
+If an older checkout failed downloading `Template-1.0.11.tar.xz`, close Wine and Steam, run
+`git pull --ff-only` on the default branch and rerun `./bin/cs2kit setup`. Keep the existing
+cache and bottle. Setup checks the cached Wine archive again and restages the engine.
+
+**Steam networking.** For a new bottle on a Mac with no detected proxy, setup disables
+Wine's WinHTTP library for Steam.exe alone to avoid a [first-update stall](../research/runtime-support-2026-12-29.md).
+Existing bottles and macOS settings are unchanged by this workaround. If you rely on
+proxy discovery, use `./bin/cs2kit setup --keep-winhttp` from the start. The option
+does not undo a previous override.
 
 ## Then two things only you can do
 
@@ -138,7 +146,7 @@ MSync (synchronisation).
 softwareupdate --install-rosetta --agree-to-license
 
 # The engine. This downloads it, checks its SHA-256, extracts it, and stages the
-# wrapper dylibs it links against - without those, wineserver will not even start.
+# support dylibs it links against - without those, wineserver will not even start.
 cs2kit engine list                     # the three measured engines and why two of them fail
 cs2kit engine install                  # defaults to sikarugir-10, the only one that works
 
@@ -164,39 +172,10 @@ It must print a line ending in **`_macdrv_functions`**. If it prints nothing, yo
 DXMT a Metal view: go back and install `sikarugir-10`. (`cs2kit doctor` runs this check too, as
 `winemac.drv exports`.)
 
-<details>
-<summary><b>What <code>cs2kit engine install</code> actually does</b> - the manual equivalent, if you would rather see every byte</summary>
-
-```bash
-mkdir -p ~/CS2/downloads && cd ~/CS2/downloads
-
-# 1. The engine - Sikarugir Wine 10.0, 166304096 bytes (~159 MiB)
-curl -fLO https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineSikarugir10.0_6.tar.xz
-
-# 2. The wrapper, for its dylibs only - Template 1.0.11, 84533420 bytes (~81 MiB)
-curl -fLO https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz
-
-# 3. Verify BEFORE extracting. Both lines must match exactly.
-shasum -a 256 WS12WineSikarugir10.0_6.tar.xz Template-1.0.11.tar.xz
-# 9da7ee0cbf386522f3a9906943726d9c3c125dbbd9ab120e3cde80e88d6091b2  WS12WineSikarugir10.0_6.tar.xz
-# 9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a  Template-1.0.11.tar.xz
-
-# 4. Extract. The engine archive carries its own wswine.bundle/ directory.
-mkdir -p ~/CS2/engine && tar -xJf WS12WineSikarugir10.0_6.tar.xz -C ~/CS2/engine
-tar -xJf Template-1.0.11.tar.xz -C ~/CS2/engine
-
-# 5. Stage the wrapper's dylibs beside the engine. Without this step wineserver
-#    aborts with: Library not loaded: @rpath/libinotify.0.dylib
-cp ~/CS2/engine/Template-1.0.11.app/Contents/Frameworks/*.dylib ~/CS2/engine/wswine.bundle/lib/
-
-export WINE_ROOT="$HOME/CS2/engine/wswine.bundle"
-```
-
-The dylibs are a **packaging dependency, not an optional extra** - MEASURED
-([../research/steam-black-window-2026-08-24.md](../research/steam-black-window-2026-08-24.md)). The engine is a
-build of CodeWeavers' published FOSS sources plus WineHQ's; this project redistributes none of it, which is why
-you fetch it yourself.
-</details>
+Setup downloads one of two pinned [support packages](reference/toolchain.md) and installs only
+the libraries listed in [the selection code](../cs2kit/runtime_libs.py). Both packages contain
+the same selected files. The engine is still Sikarugir Wine 10.0. A network failure can switch
+sources. A checksum mismatch stops setup. Never substitute a digest from an error message.
 
 Then DXMT - one tarball, one checksum:
 
