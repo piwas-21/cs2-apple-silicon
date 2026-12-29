@@ -177,6 +177,7 @@ def build_app(dest: Path, wine_root: Path, prefix: Optional[Path] = None,
     options = " ".join(rec.launch_options) if rec else "-novid -nojoy -console"
 
     profile_name = rec.name if rec else "balanced-1080p"
+    dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
         shutil.rmtree(dest)
     # LaunchServices requires a native executable that registers as an app.
