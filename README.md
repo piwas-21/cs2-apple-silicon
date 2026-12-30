@@ -11,9 +11,9 @@ Direct3D 11 to Metal — and `cs2kit` sets the whole thing up for you.
 
 ## Install from Finder
 
-[**Download the Mac preview and checksum**](https://github.com/piwas-21/cs2-apple-silicon/releases/tag/v0.2.0-preview.1)
+[**Download the Mac preview and checksum**](https://github.com/piwas-21/cs2-apple-silicon/releases)
 for Apple Silicon, macOS 15 or later, Rosetta and about 90 GiB free.
-Choose **CS2Kit-0.2.0-Preview.dmg** under Assets. No Terminal required.
+Choose the newest **CS2Kit Preview DMG** under Assets. No Terminal required.
 
 The preview has a local signature and no Apple notarization. Read the
 [installation guide](native/README.md) before approving a macOS warning.
@@ -22,8 +22,10 @@ Choose **Install Steam**, then **Open Steam**. Sign in inside Windows Steam
 and install CS2 from your Library. This creates a separate installation and
 leaves existing games alone.
 
-The [device report](research/native-mac-2026-12-30.md) covers setup through
-Steam sign-in on one M2 Pro. Gameplay on this preview remains unverified.
+Upgrading from 0.2.0 to 0.2.1? Close CS2 and select **Quit Steam → Repair →
+Check** for DXMT 0.81. Try **720p** and **Dust II local practice** first.
+The [practice report](research/native-practice.md) covers local rounds on one
+M2 Pro, including frame stalls. Other Macs and competitive play remain unverified.
 
 ## Install from source with the existing CLI
 

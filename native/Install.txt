@@ -10,6 +10,10 @@ CS2Kit for Mac  •  Apple silicon and macOS 15 or newer
    Select Counter-Strike 2 in your Library and click Install.
 5. Launch through Steam or choose Play CS2 in CS2Kit.
 
+Upgrading from 0.2.0? Close CS2 and choose Quit Steam, then Repair.
+Choose Check to confirm DXMT 0.81. Try 720p and local Dust II practice
+first. Keep game logs private. Steam Cloud can still sync account data.
+
 Quit Windows Steam before Repair or Restore. Remove the app in Finder
 to uninstall the launcher. Your data stays in the user Library under
 Application Support/CS2Kit Mac. Never share this library with macOS Steam.

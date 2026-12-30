@@ -101,7 +101,7 @@ fn targets(kind: Kind, name: &str) -> Result<Vec<String>> {
             })
             .collect()),
         Kind::Metal => {
-            let Some(file) = name.strip_prefix("v0.80/") else {
+            let Some(file) = name.strip_prefix("v0.81/") else {
                 return Ok(vec![]);
             };
             if file == "x86_64-unix/winemetal.so"
@@ -240,7 +240,9 @@ pub fn unpack(mut file: File, root: &Path, kind: Kind) -> Result<()> {
                 Err("Incomplete Wine engine.".into())
             }
             Kind::Metal if seen.len() != 9 => Err("Incomplete DXMT release.".into()),
-            Kind::Support(_) if seen.len() != 44 => Err("Missing support libraries.".into()),
+            Kind::Support(_) if seen.len() != LIBS.lines().count() => {
+                Err("Missing support libraries.".into())
+            }
             Kind::Support(_) => verify_libs(root),
             _ => Ok(()),
         }
@@ -280,13 +282,13 @@ mod tests {
             targets(Kind::Wine, "wswine.bundle/bin/wine").unwrap(),
             ["bin/wine"]
         );
-        assert!(targets(Kind::Metal, "v0.80/x86_64-windows/evil.dll")
+        assert!(targets(Kind::Metal, "v0.81/x86_64-windows/evil.dll")
             .unwrap()
             .is_empty());
     }
     #[test]
     fn mapping() {
-        assert_eq!(LIBS.lines().count(), 44);
+        assert_eq!(LIBS.lines().count(), 39);
         for row in LIBS.lines() {
             let r: Vec<_> = row.split('\t').collect();
             assert_eq!(r.len(), 3);

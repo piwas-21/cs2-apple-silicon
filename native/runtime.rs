@@ -1,6 +1,7 @@
 use crate::{
     archive::{self, Kind},
     download::{self, DXMT, ENGINE, STEAM},
+    integrity::Release,
     preflight, Result,
 };
 use std::{
@@ -32,9 +33,46 @@ pub enum Action {
     Install,
     Open,
     Play,
+    Practice,
     Stop,
     Rollback,
     Check,
+}
+fn game_args(action: Action, low: bool) -> Vec<&'static str> {
+    let mut args = vec![
+        "-applaunch",
+        "730",
+        "-novid",
+        "-nojoy",
+        "-windowed",
+        "-w",
+        if low { "1280" } else { "1920" },
+        "-h",
+        if low { "720" } else { "1080" },
+    ];
+    if action == Action::Practice {
+        args.extend([
+            "-condebug",
+            "-noborder",
+            "+fps_max",
+            "60",
+            "+fps_max_ui",
+            "60",
+            "+game_type",
+            "0",
+            "+game_mode",
+            "0",
+            "+log",
+            "on",
+            "+bot_join_after_player",
+            "0",
+            "+sv_lan",
+            "1",
+            "+map",
+            "de_dust2",
+        ]);
+    }
+    args
 }
 fn plain(p: &Path) -> bool {
     p.symlink_metadata().is_ok_and(|m| m.is_file())
@@ -197,7 +235,7 @@ impl Kit {
             if stale != name
                 && stale != previous
                 && plain(&path.join(".cs2kit-runtime"))
-                && path.symlink_metadata()?.is_dir()
+                && path.symlink_metadata().is_ok_and(|m| m.is_dir())
             {
                 let _ = fs::remove_dir_all(path);
             }
@@ -231,7 +269,7 @@ impl Kit {
         cmd.args(args);
         status(cmd, seconds, err)
     }
-    fn inspect(&self, rt: &Path) -> Result<()> {
+    fn inspect(&self, rt: &Path) -> Result<Release> {
         if !rt.symlink_metadata()?.is_dir() {
             return Err("Unexpected runtime link.".into());
         }
@@ -249,13 +287,14 @@ impl Kit {
             }
             contained(rt, &p)?;
         }
-        crate::integrity::runtime(rt)?;
+        let release = crate::integrity::runtime(rt)?;
         self.call(
             rt,
             &["--version"],
             20,
             "Cannot run Wine. Check Rosetta and choose Repair",
-        )
+        )?;
+        Ok(release)
     }
     fn wait_idle(&self) -> Result<()> {
         idle()?;
@@ -276,21 +315,55 @@ impl Kit {
         }
         Ok(())
     }
+    fn stage_runtime(&self, rt: &Path, cache: &Path, report: Progress) -> Result<()> {
+        // A verified installed slot can repair the app even if both upstream
+        // archives disappear. Never share writable files with the rollback slot.
+        report(4, "Checking for a verified local runtime");
+        let mut legacy = None;
+        for slot in self.slots() {
+            let source = self.root.join(slot);
+            match crate::integrity::runtime(&source) {
+                Ok(Release::Current) => {
+                    report(35, "Preparing a fresh runtime from verified local files");
+                    copy_tree(&source, rt, &mut (2 << 30))?;
+                    return crate::integrity::current(rt);
+                }
+                Ok(Release::Preview1) => legacy = Some(source),
+                Err(_) => continue,
+            }
+        }
+        if let Some(source) = legacy {
+            report(
+                30,
+                "Keeping verified Wine files and upgrading graphics support",
+            );
+            copy_tree(&source, rt, &mut (2 << 30))?;
+            archive::unpack(DXMT.get(cache)?, rt, Kind::Metal)?;
+            return crate::integrity::current(rt);
+        }
+        report(6, "Downloading and verifying Wine 10");
+        let wine = ENGINE.get(cache)?;
+        report(
+            22,
+            &format!(
+                "Verifying {} Mac support libraries",
+                archive::LIBS.lines().count()
+            ),
+        );
+        let (libs, source) = download::support(cache)?;
+        report(38, "Verifying DXMT 0.81");
+        let dxmt = DXMT.get(cache)?;
+        report(48, "Preparing a private copy of Wine");
+        archive::unpack(wine, rt, Kind::Wine)?;
+        archive::unpack(libs, rt, Kind::Support(source))?;
+        report(63, "Installing Metal graphics support");
+        archive::unpack(dxmt, rt, Kind::Metal)?;
+        crate::integrity::current(rt)
+    }
     fn install(&self, report: Progress, proxy: bool) -> Result<String> {
-        idle()?;
+        self.wait_idle()?;
         let cache = self.root.join("downloads");
         directory(&cache)?;
-        report(6, "Downloading and verifying Wine 10");
-        let wine = ENGINE.get(&cache)?;
-        report(22, "Verifying 44 Mac support libraries");
-        let (libs, source) = download::support(&cache)?;
-        report(38, "Verifying DXMT 0.80 and the Steam installer");
-        let dxmt = DXMT.get(&cache)?;
-        let installer = if !plain(&self.steam()) {
-            Some(STEAM.get(&cache)?)
-        } else {
-            None
-        };
         let name = format!(
             "runtime-{}",
             SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
@@ -298,18 +371,18 @@ impl Kit {
         let rt = self.root.join(&name);
         DirBuilder::new().mode(0o700).create(&rt)?;
         let pending = Pending(rt.clone());
-        report(48, "Preparing a private copy of Wine");
-        archive::unpack(wine, &rt, Kind::Wine)?;
-        archive::unpack(libs, &rt, Kind::Support(source))?;
-        report(63, "Installing Metal graphics support");
-        archive::unpack(dxmt, &rt, Kind::Metal)?;
+        self.stage_runtime(&rt, &cache, report)?;
+        let installer = if !plain(&self.steam()) {
+            report(65, "Verifying the Steam installer");
+            Some(STEAM.get(&cache)?)
+        } else {
+            None
+        };
         self.inspect(&rt)?;
         atomic(
             &rt.join(".cs2kit-runtime"),
-            b"sikarugir-10 dxmt-0.80 support-11.23\n",
+            b"sikarugir-10 dxmt-0.81 support-11.23\n",
         )?;
-        // Never discard a runtime once a Wine process could be using it.
-        pending.keep();
         let prefix = self.root.join("bottle");
         directory(&prefix)?;
         let fresh = !plain(&prefix.join("system.reg"));
@@ -318,6 +391,8 @@ impl Kit {
             self.check_client()?
         }
         report(71, "Preparing the Windows Steam environment");
+        // Never discard a runtime once a Wine process could be using it.
+        pending.keep();
         if fresh {
             self.call(&rt, &["wineboot", "--init"], 600, "Wine setup failed")?;
         }
@@ -345,11 +420,11 @@ impl Kit {
                 )?;
             }
         }
-        let sys = prefix.join("drive_c/windows/system32");
-        contained(&prefix, &sys)?;
-        atomic(&sys.join("winemetal.dll"), &fs::read(rt.join(METAL))?)?;
         report(86, "Installing the official Windows Steam client");
         if !plain(&self.steam()) {
+            let sys = prefix.join("drive_c/windows/system32");
+            contained(&prefix, &sys)?;
+            atomic(&sys.join("winemetal.dll"), &fs::read(rt.join(METAL))?)?;
             let file = installer.ok_or("Steam disappeared during repair. Retry setup.")?;
             let installer = cache.join(STEAM.name());
             use std::os::unix::fs::MetadataExt;
@@ -383,11 +458,39 @@ impl Kit {
             return Err("Wine has not finished starting. Retry setup.".into());
         }
         self.check_client()?;
-        self.activate(&name)?;
-        Ok(
+        self.switch(&name)?;
+        Ok(if self.game() {
+            "Repair complete. DXMT 0.81 is ready. Open Steam to play."
+        } else {
             "Ready. Open Steam, sign in there and install Counter-Strike 2 from your Library."
-                .into(),
-        )
+        }
+        .into())
+    }
+    // Both upgrade and restore must install the Wine bridge matching the slot.
+    // A crash between renames is detected by the pre-launch digest check.
+    fn switch(&self, name: &str) -> Result<()> {
+        if !slot(name) {
+            return Err("Invalid runtime name.".into());
+        }
+        let prefix = self.root.join("bottle");
+        let sys = prefix.join("drive_c/windows/system32");
+        contained(&prefix, &sys)?;
+        let bridge = sys.join("winemetal.dll");
+        let before = match bridge.symlink_metadata() {
+            Ok(meta) if meta.is_file() && meta.len() < 1024 * 1024 => Some(fs::read(&bridge)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            _ => return Err("Unexpected Metal support file. Check your installation.".into()),
+        };
+        atomic(&bridge, &fs::read(self.root.join(name).join(METAL))?)?;
+        if let Err(e) = self.activate(name) {
+            if let Some(old) = before {
+                atomic(&bridge, &old)?;
+            } else {
+                fs::remove_file(bridge)?;
+            }
+            return Err(e);
+        }
+        Ok(())
     }
     fn check_client(&self) -> Result<()> {
         if !plain(&self.steam()) {
@@ -445,11 +548,11 @@ impl Kit {
             self.wait_idle()?;
             let name = self.slots().get(1).ok_or("No previous runtime.")?.clone();
             self.inspect(&self.root.join(&name))?;
-            self.activate(&name)?;
+            self.switch(&name)?;
             return Ok("Previous runtime restored. Your game data is unchanged.".into());
         }
         report(25, "Checking runtime files");
-        self.inspect(&rt)?;
+        let release = self.inspect(&rt)?;
 
         let sys = prefix.join("drive_c/windows/system32/winemetal.dll");
         if !matches!(action, Action::Stop)
@@ -460,7 +563,13 @@ impl Kit {
             return Err("Metal support in the Steam environment changed. Choose Repair.".into());
         }
         if action == Action::Check {
-            return Ok("Runtime files and Steam checked.".into());
+            return Ok(match release {
+                Release::Preview1 => {
+                    "DXMT 0.80 verified. Quit Steam and choose Repair to upgrade to 0.81."
+                }
+                Release::Current => "DXMT 0.81, Wine and Steam checked.",
+            }
+            .into());
         }
         let mut cmd = self.wine(&rt, "wine");
         cmd.arg(self.steam()).current_dir(self.root.join(CLIENT));
@@ -488,25 +597,31 @@ impl Kit {
         if !self.owns_steam() {
             idle()?;
         }
-        if action == Action::Play {
+        let launch_game = matches!(action, Action::Play | Action::Practice);
+        if launch_game {
             if !self.game() {
                 return Err("Install CS2 in the Windows Steam Library first.".into());
             }
             report(60, "Checking CS2 game files");
             crate::integrity::game(&self.root, &self.root.join(CLIENT))?;
-            cmd.args([
-                "-applaunch",
-                "730",
-                "-novid",
-                "-nojoy",
-                "-console",
-                "-windowed",
-                "-w",
-                if low { "1280" } else { "1920" },
-                "-h",
-                if low { "720" } else { "1080" },
-            ]);
+            cmd.args(game_args(action, low));
         }
+        let practice = if action == Action::Practice {
+            let game = self.root.join(CLIENT).join(GAME);
+            if self.owns_process(&game) {
+                return Err("Quit CS2 before starting a new practice session.".into());
+            }
+            let dir = self
+                .root
+                .join(CLIENT)
+                .join("steamapps/common/Counter-Strike Global Offensive/game/csgo");
+            contained(&self.root.join(CLIENT), &dir)?;
+            let path = dir.join("console.log");
+            let previous = log_header(&path)?;
+            Some((game, path, previous))
+        } else {
+            None
+        };
         report(85, "Opening Windows Steam");
         let mut child = cmd.process_group(0).spawn()?;
         std::thread::sleep(Duration::from_secs(2));
@@ -521,7 +636,49 @@ impl Kit {
                 let _ = child.wait();
             });
         }
-        Ok(if action == Action::Play {
+        if let Some((game, path, previous)) = practice {
+            report(
+                88,
+                "Waiting for CS2. Check Steam for sign-in or update prompts.",
+            );
+            let mut seen = false;
+            let mut misses = 0;
+            let mut connected = None;
+            let started = Instant::now();
+            while started.elapsed() < Duration::from_secs(120) {
+                if self.owns_process(&game) {
+                    if !seen {
+                        report(91, "CS2 started. Waiting for the local Dust II server.");
+                        seen = true;
+                    }
+                    misses = 0;
+                    if let Some(since) = connected {
+                        if Instant::now().duration_since(since) >= Duration::from_secs(30) {
+                            return Ok(
+                                "Dust II connected locally. CS2 stayed open for 30 seconds.".into(),
+                            );
+                        }
+                    } else if local_session(&path, &previous).unwrap_or(false) {
+                        connected = Some(Instant::now());
+                        report(
+                            95,
+                            "Dust II connected. Checking that CS2 stays open for 30 seconds.",
+                        );
+                    }
+                } else if seen {
+                    misses += 1;
+                    if misses >= 3 {
+                        return Err("Lost track of CS2 during startup. Check Steam, then try 720p or Repair.".into());
+                    }
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            return Err(
+                "Could not confirm practice within two minutes. Check CS2 and Windows Steam."
+                    .into(),
+            );
+        }
+        Ok(if launch_game {
             "Launch requested through Steam. If prompted, sign in and choose Play."
         } else {
             "Allow Steam to update. Sign in there, then install Counter-Strike 2 from your Library."
@@ -529,6 +686,9 @@ impl Kit {
         .into())
     }
     fn owns_steam(&self) -> bool {
+        self.owns_process(&self.steam())
+    }
+    fn owns_process(&self, exe: &Path) -> bool {
         // After Steam replaces and restarts itself ps may no longer expose
         // WINEPREFIX. Require both mapped files by inode. Never signal a PID.
         let Some(rt) = self.active() else {
@@ -541,12 +701,10 @@ impl Kit {
             let Some((pid, name)) = l.trim().split_once(' ') else {
                 return false;
             };
-            if !name
-                .trim()
-                .rsplit(['/', '\\'])
-                .next()
-                .is_some_and(|s| s.eq_ignore_ascii_case("steam.exe"))
-                || !pid.bytes().all(|b| b.is_ascii_digit())
+            if !name.trim().rsplit(['/', '\\']).next().is_some_and(|s| {
+                exe.file_name()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(std::ffi::OsStr::new(s)))
+            }) || !pid.bytes().all(|b| b.is_ascii_digit())
             {
                 return false;
             }
@@ -556,9 +714,99 @@ impl Kit {
             ) else {
                 return false;
             };
-            matches_client(&items, &self.steam(), &rt.join("bin/wine"))
+            matches_client(&items, exe, &rt.join("bin/wine"))
         })
     }
+}
+// CS2 replaces console.log at startup. Never reuse the previous session's
+// markers or include any console text, account names or addresses in diagnostics.
+fn log_prefix(path: &Path, limit: u64) -> Result<Vec<u8>> {
+    use std::{io::Read, os::unix::fs::MetadataExt};
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Ok(meta) if meta.is_file() && meta.nlink() == 1 => {}
+        _ => return Err("Unexpected console log. Check your Steam library.".into()),
+    }
+    let mut bytes = vec![];
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NOFOLLOW)
+        .open(path)?
+        .take(limit)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+fn log_header(path: &Path) -> Result<Vec<u8>> {
+    log_prefix(path, 128)
+}
+fn local_session(path: &Path, previous: &[u8]) -> Result<bool> {
+    let data = log_prefix(path, 1024 * 1024)?;
+    if !previous.is_empty() && data.starts_with(previous) {
+        return Ok(false);
+    }
+    let text = String::from_utf8_lossy(&data);
+    let mut lines = text.lines();
+    Ok([
+        "[Server] SV:  Spawn Server: de_dust2",
+        "[Client] CL:  Connected to 'loopback:",
+        "[SignonState] CL:  CNetworkGameClient::OnSwitchLoopModeFinished( game : success )",
+    ]
+    .iter()
+    .all(|marker| lines.any(|line| line.contains(marker))))
+}
+// Called only for a pinned, immutable source and an empty private stage.
+// The stage is independently enumerated and hashed before using any binary.
+fn copy_tree(source: &Path, dest: &Path, budget: &mut u64) -> Result<()> {
+    use std::io::Read;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_str().ok_or("Unsupported runtime filename.")?;
+        let target = dest.join(name);
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            DirBuilder::new().mode(0o700).create(&target)?;
+            copy_tree(&entry.path(), &target, budget)?;
+            continue;
+        }
+        if !kind.is_file() {
+            return Err("Unexpected link or device in the local runtime.".into());
+        }
+        if matches!(
+            name,
+            ".cs2kit-runtime"
+                | ".DS_Store"
+                | "libicudata.76.dylib"
+                | "libicuuc.76.dylib"
+                | "liblzma.5.dylib"
+                | "libxml2.2.dylib"
+                | "libxslt.1.dylib"
+        ) {
+            continue;
+        }
+        let input = OpenOptions::new()
+            .read(true)
+            .custom_flags(O_NOFOLLOW)
+            .open(entry.path())?;
+        let meta = input.metadata()?;
+        *budget = budget
+            .checked_sub(meta.len())
+            .ok_or("Local runtime exceeds the staging limit.")?;
+        let mode = if matches!(name, "wine" | "wineserver") {
+            0o700
+        } else {
+            0o600
+        };
+        let mut output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(target)?;
+        if std::io::copy(&mut input.take(meta.len()), &mut output)? != meta.len() {
+            return Err("Runtime file changed during repair.".into());
+        }
+    }
+    Ok(())
 }
 fn matches_client(items: &str, steam: &Path, wine: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
@@ -583,12 +831,91 @@ fn matches_client(items: &str, steam: &Path, wine: &Path) -> bool {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+    #[test]
+    fn practice_is_opt_in_and_uses_steam() {
+        let normal = game_args(Action::Play, false);
+        assert_eq!(&normal[..2], ["-applaunch", "730"]);
+        assert!(normal.ends_with(&["-w", "1920", "-h", "1080"]));
+        assert!(!normal.contains(&"-condebug"));
+        let practice = game_args(Action::Practice, true);
+        assert_eq!(&practice[..2], ["-applaunch", "730"]);
+        assert!(practice
+            .windows(4)
+            .any(|s| s == ["-w", "1280", "-h", "720"]));
+        assert!(practice.ends_with(&["+sv_lan", "1", "+map", "de_dust2"]));
+    }
     fn sandbox(label: &str) -> Kit {
         let home = std::env::temp_dir().join(format!("cs2kit-{label}-{}", std::process::id()));
         fs::create_dir(&home).unwrap();
         let kit = Kit::new(home);
         fs::create_dir_all(&kit.root).unwrap();
         kit
+    }
+    #[test]
+    fn practice_requires_a_new_log_and_local_connection_in_order() {
+        let kit = sandbox("practice");
+        let log = kit.root.join("console.log");
+        let empty = log_header(&log).unwrap();
+        let spawn = "[Server] SV:  Spawn Server: de_dust2";
+        let connected = "[Client] CL:  Connected to 'loopback:1'";
+        let ready =
+            "[SignonState] CL:  CNetworkGameClient::OnSwitchLoopModeFinished( game : success )";
+        for invalid in [
+            format!("{spawn}\n{ready}"),
+            format!("{ready}\n{connected}\n{spawn}"),
+        ] {
+            fs::write(&log, invalid).unwrap();
+            assert!(!local_session(&log, &empty).unwrap());
+        }
+        fs::write(&log, format!("{spawn}\r\n{connected}\r\n{ready}\r\n")).unwrap();
+        assert!(local_session(&log, &empty).unwrap());
+        assert!(!local_session(&log, &log_header(&log).unwrap()).unwrap());
+        let alias = kit.root.join("other");
+        symlink(&log, &alias).unwrap();
+        assert!(log_header(&alias).is_err());
+        fs::remove_dir_all(kit.home).unwrap()
+    }
+    #[test]
+    fn local_repair_is_bounded_and_independent() {
+        let kit = sandbox("restage");
+        let src = kit.root.join("source");
+        let dest = kit.root.join("stage");
+        fs::create_dir_all(src.join("lib")).unwrap();
+        fs::create_dir(&dest).unwrap();
+        fs::write(src.join("lib/libxml2.2.dylib"), b"retired").unwrap();
+        fs::write(src.join("lib/test"), b"file").unwrap();
+        copy_tree(&src, &dest, &mut 4).unwrap();
+        assert!(!dest.join("lib/libxml2.2.dylib").exists());
+        fs::write(dest.join("lib/test"), b"changed").unwrap();
+        assert_eq!(fs::read(src.join("lib/test")).unwrap(), b"file");
+        assert!(crate::integrity::current(&dest).is_err());
+        fs::remove_dir_all(dest.join("lib")).unwrap();
+        assert!(copy_tree(&src, &dest, &mut 3).is_err());
+        fs::remove_dir_all(dest.join("lib")).unwrap();
+        symlink(src.join("lib/test"), src.join("lib/link")).unwrap();
+        assert!(copy_tree(&src, &dest, &mut 20).is_err());
+        fs::remove_dir_all(kit.home).unwrap()
+    }
+    #[test]
+    fn restore_switches_metal_and_reverts_it_on_receipt_failure() {
+        let kit = sandbox("bridge");
+        let sys = kit.root.join("bottle/drive_c/windows/system32");
+        fs::create_dir_all(&sys).unwrap();
+        let bridge = sys.join("winemetal.dll");
+        for slot in ["runtime-1", "runtime-2"] {
+            let file = kit.root.join(slot).join(METAL);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, slot).unwrap();
+            kit.switch(slot).unwrap();
+            assert_eq!(fs::read_to_string(&bridge).unwrap(), slot);
+        }
+        kit.switch("runtime-1").unwrap();
+        assert_eq!(fs::read(&bridge).unwrap(), b"runtime-1");
+        fs::create_dir(kit.root.join("active.installing")).unwrap();
+        assert!(kit.switch("runtime-2").is_err());
+        assert_eq!(fs::read(&bridge).unwrap(), b"runtime-1");
+        assert_eq!(kit.slots(), ["runtime-1", "runtime-2"]);
+        fs::remove_dir_all(kit.home).unwrap()
     }
     #[test]
     fn rejects_invalid_receipts() {
