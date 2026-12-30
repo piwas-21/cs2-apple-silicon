@@ -94,6 +94,12 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Test Rust and verify the native Apple Silicon app and DMG
+        if: runner.os == 'macOS'
+        run: |
+          rustc --edition 2021 -D warnings native/inventory.rs -o "$RUNNER_TEMP/inventory"
+          ./native/build.sh
+
   quality:
     name: Code and workflow quality
     runs-on: ubuntu-latest
@@ -112,7 +118,7 @@ jobs:
         run: uv run --locked --no-build --no-sync ruff check cs2kit scripts tests
       - name: ShellCheck and shell syntax
         run: |
-          shellcheck bin/cs2kit scripts/preflight.sh
+          shellcheck bin/cs2kit scripts/preflight.sh native/build.sh
           bash -n bin/cs2kit scripts/preflight.sh
       - name: Verify pinned workflow actions and shell commands
         run: |
