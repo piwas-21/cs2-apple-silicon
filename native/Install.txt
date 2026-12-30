@@ -1,0 +1,18 @@
+CS2Kit for Mac  •  Apple silicon only
+
+1. Drag “CS2Kit for Mac” to Applications. Eject the disk image.
+2. Open CS2Kit for Mac in Applications. If this is the developer preview,
+   macOS may require approval in System Settings → Privacy & Security.
+   Only approve a download you trust from the official project.
+3. Choose Install Steam. Allow about 90 GiB for setup and the game.
+   This creates a separate installation. Existing games stay untouched.
+4. Choose Open Steam. Let Windows Steam update, then sign in there.
+   Select Counter-Strike 2 in your Library and click Install.
+5. Launch through Steam or choose Play CS2 in CS2Kit.
+
+Quit Windows Steam before Repair or Restore. Remove the app in Finder
+to uninstall the launcher. Your data stays in the user Library under
+Application Support/CS2Kit Mac. Never share this library with macOS Steam.
+
+Independent project. No affiliation with Valve. Compatibility varies.
+https://github.com/piwas-21/cs2-apple-silicon

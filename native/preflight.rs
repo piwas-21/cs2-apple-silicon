@@ -1,9 +1,9 @@
 //! Read-only host checks. No shell, external crates, account identifiers or network.
-use std::{env, path::Path, process::Command};
+use std::{path::Path, process::Command};
 
 const GIB: u64 = 1 << 30;
 
-fn query(program: &str, args: &[&str]) -> Option<String> {
+pub fn query(program: &str, args: &[&str]) -> Option<String> {
     let output = Command::new(program)
         .args(args)
         .env("LC_ALL", "C")
@@ -22,7 +22,7 @@ fn free_bytes(df: &str) -> Option<u64> {
     kib.checked_mul(1024)
 }
 
-fn storage(bytes: Option<u64>) -> &'static str {
+pub fn storage(bytes: Option<u64>) -> &'static str {
     match bytes {
         Some(n) if n >= 90 * GIB => "estimateMet",
         Some(n) if n >= 20 * GIB => "runtimeOnly",
@@ -31,7 +31,7 @@ fn storage(bytes: Option<u64>) -> &'static str {
     }
 }
 
-fn system(major: Option<u32>) -> &'static str {
+pub fn system(major: Option<u32>) -> &'static str {
     match major {
         Some(13..=27) => "candidate",
         Some(0..=12) => "tooOld",
@@ -40,35 +40,12 @@ fn system(major: Option<u32>) -> &'static str {
     }
 }
 
-fn number(n: Option<u64>) -> String {
-    n.map_or_else(|| "null".to_owned(), |v| v.to_string())
+pub fn free(home: &Path) -> Option<u64> {
+    query("/bin/df", &["-kP", home.to_str()?]).and_then(|v| free_bytes(&v))
 }
-
-fn main() {
-    let arm = match query("/usr/sbin/sysctl", &["-n", "hw.optional.arm64"]).as_deref() {
-        Some("1") => "true",
-        Some("0") => "false",
-        _ => "null",
-    };
-    let major = query("/usr/bin/sw_vers", &["-productVersion"])
-        .and_then(|v| v.split('.').next()?.parse::<u32>().ok());
-    let bytes = env::var("HOME")
-        .ok()
-        .filter(|home| Path::new(home).is_absolute())
-        .and_then(|home| query("/bin/df", &["-kP", &home]))
-        .and_then(|df| free_bytes(&df));
-    // Presence is evidence only. Never trigger a Rosetta installation dialog.
-    let rosetta = Path::new("/Library/Apple/usr/libexec/oah/libRosettaRuntime").is_file();
-    println!(
-        r#"{{"schema":1,"arm":{},"system":"{}","rosettaFile":{},"freeBytes":{},"storage":"{}"}}"#,
-        arm,
-        system(major),
-        rosetta,
-        number(bytes),
-        storage(bytes)
-    );
+pub fn rosetta() -> bool {
+    Path::new("/Library/Apple/usr/libexec/oah/libRosettaRuntime").is_file()
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,7 +67,6 @@ mod tests {
         assert_eq!(storage(Some(20 * GIB)), "runtimeOnly");
         assert_eq!(storage(Some(90 * GIB - 1)), "runtimeOnly");
         assert_eq!(storage(Some(90 * GIB)), "estimateMet");
-        assert_eq!(number(None), "null");
     }
     #[test]
     fn keep_unknown_and_future_systems_explicit() {

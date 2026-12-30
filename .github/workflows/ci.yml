@@ -45,9 +45,6 @@ jobs:
         run: uv sync --locked --no-build --no-install-project
       - name: Offline tests and branch coverage
         run: uv run --locked --no-build --no-sync pytest --cov --cov-fail-under=80 --cov-report=xml --cov-report=term:skip-covered --junitxml=test-results.xml
-      - name: Test Rust preflight and compile the SwiftUI preview
-        if: matrix.os == 'macos-latest' && matrix.python == '3.13'
-        run: ./native/build.sh
       - name: Publish coverage and test results
         if: always() && matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -96,6 +93,12 @@ jobs:
             "$UV_PROJECT_ENVIRONMENT/bin/python" -m pytest --cov --cov-fail-under=80 --cov-report=term:skip-covered
             echo "::endgroup::"
           done
+
+      - name: Test Rust and verify the native Apple Silicon app and DMG
+        if: runner.os == 'macOS'
+        run: |
+          rustc --edition 2021 -D warnings native/inventory.rs -o "$RUNNER_TEMP/inventory"
+          ./native/build.sh
 
   quality:
     name: Code and workflow quality

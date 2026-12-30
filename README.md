@@ -4,12 +4,20 @@
 [![ci](https://github.com/piwas-21/cs2-apple-silicon/actions/workflows/ci.yml/badge.svg)](https://github.com/piwas-21/cs2-apple-silicon/actions/workflows/ci.yml)
 [![licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue.svg)](LICENSE)
 
-**Play Counter-Strike 2 on an Apple Silicon Mac.** Free software only. One command to install.
+**Play Counter-Strike 2 on an Apple Silicon Mac.** CS2Kit sets up Windows Steam with Wine and DXMT.
 
 CS2 has no macOS build, so this runs the Windows version in a Wine bottle with DXMT translating
 Direct3D 11 to Metal — and `cs2kit` sets the whole thing up for you.
 
-## Install
+## Install from Finder
+
+The [native Mac preview](native/README.md) is a standalone Apple Silicon app.
+Open its DMG, drag **CS2Kit for Mac** to **Applications**, open it and choose
+**Install Steam**. It uses a separate Windows library and leaves existing games
+alone. The preview is locally signed. See the [device report](research/native-mac-2026-12-30.md)
+for test coverage and limitations.
+
+## Install from source with the existing CLI
 
 ```bash
 git clone https://github.com/piwas-21/cs2-apple-silicon.git
@@ -30,7 +38,7 @@ and rerun `./bin/cs2kit setup`. Setup checks and reuses cached Wine downloads.
 Then: **open the app, log in to Steam** (scan the QR code with the Steam mobile app), and install CS2 —
 if you already have it, `cs2kit` points Steam at your existing copy instead of downloading 70 GB again.
 
-## Play
+## Play with the CLI launcher
 
 Double-click **CS2Kit** in Applications, then press **Play** in Steam.
 
@@ -78,7 +86,7 @@ Apple Silicon Mac · macOS 13+ · Rosetta 2 · ~90 GB free · a Steam account th
 
 | | |
 |---|---|
-| [Native app delivery plan](docs/project/native-roadmap.md) | [Read-only developer preview](native/README.md) |
+| [Native app delivery plan](docs/project/native-roadmap.md) | [Native installer preview](native/README.md) |
 | Full install walkthrough | [docs/install.md](docs/install.md) |
 | Remove CS2Kit and choose what to keep | [docs/uninstall.md](docs/uninstall.md) |
 | Every command | [docs/cli-reference.md](docs/cli-reference.md) |

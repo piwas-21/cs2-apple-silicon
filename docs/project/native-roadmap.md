@@ -14,16 +14,18 @@ Treat proposed thresholds and estimates here as planning choices, not measuremen
 ## Work in progress
 
 - **T-035–037** belong to [the installer repair](https://github.com/piwas-21/cs2-apple-silicon/pull/23).
-- **T-038** has a [local inventory tool](../../scripts/runtime_inventory.py).
+- **T-038** has a [local inventory tool](../../native/inventory.rs).
   **CONFIRMED** comparing both reviewed archives produced 45 identical target
   files totaling 89,312,076 bytes. This establishes the inputs for source builds.
-- **T-042** has a [read-only development build](../../native/README.md).
-  **CONFIRMED** on one M2 Pro with macOS 27.3.1, the three Rust tests passed,
-  the app signature verified, and the window displayed and refreshed CPU, GPU,
-  RAM, system, Rosetta file and free space observations. Other Macs are **UNKNOWN**.
-- **T-046, T-049, T-051 and T-053** have a [first device record](../../research/native-check-2026-12-29.md)
-  covering local signatures, first-run outcomes, CPU architectures and diagnostic timing.
-  There is no game performance verdict for the new package set.
+- **T-042–045** have a [Rust app](../../native/README.md) using AppKit directly.
+  Includes preflight, progress, installation, Steam handoff, launch options,
+  runtime verification, graceful shutdown, diagnostics and recovery. Existing
+  libraries remain separate. Migration and cancellation still need work.
+- **T-046–054** have a [device and package record](../../research/native-mac-2026-12-30.md).
+  The DMG has a local signature. Developer ID, notarization, multi-device
+  validation, alternate translation and actual game benchmarks remain open.
+  The [earlier checker](../../research/native-check-2026-12-29.md) was a prototype.
+  The new app uses Rust for the interface and engine management.
 
 ## Delivery sequence
 
@@ -89,14 +91,14 @@ then with the primary store unavailable. Confirm the same library identities,
 Wine boot, Metal view, Steam UI, audio, input and an offline map. Until then keep
 the checked download path. Never republish the old wrapper.
 
-## 3. Native Rust core and SwiftUI interface
+## 3. Native Rust core and AppKit interface
 
-- **T-042.** Start with a read-only preflight helper. Report hardware, OS, Rosetta
-  evidence and storage for the selected volume. SwiftUI presents actionable
+- **T-042.** Start with Mac preflight checks. Report hardware, OS, Rosetta
+  evidence and storage for the selected volume. AppKit presents actionable
   blockers and unknowns. Keep identifiers, account data and paths out of reports.
 - **T-043.** Add a versioned request and event contract. Rust owns a per-install
   lock, a durable operation journal, cancellation, progress in bytes, verified
-  temporary downloads, bounded extraction and activation. SwiftUI owns navigation,
+  temporary downloads, bounded extraction and activation. AppKit owns navigation,
   permissions and explicit decisions. Test the transitions check → download →
   verify → stage → configure → validate → ready. At each boundary inject a crash,
   resume or roll back, and prove no other prefix or shared library changed.
