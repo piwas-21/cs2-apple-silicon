@@ -21,7 +21,31 @@ Only an M2 Pro on macOS 27.3.1 has been exercised so far. The game size can chan
    The launcher requests windowed 1080p or 720p through Steam. If Steam asks
    you to log in, finish there and use its Play button.
 
-### Changes in 0.2.1
+### Frame timing in 0.2.2
+
+Quit CS2 and Windows Steam before replacing 0.2.1. Open Steam from the
+new app so it inherits the new graphics settings. No Repair is needed for
+that upgrade. The app now uses a private DXMT database in Application
+Support → CS2Kit Mac → shaders. The first run may pause as new shaders
+are cached. Existing caches elsewhere stay untouched.
+
+- **Cap at 60 FPS** asks CS2 to limit game and menu rates for normal play.
+  Leave it unchecked to preserve the game's own target. CS2 and Steam Cloud
+  may save settings. A cap cannot guarantee smooth frames.
+- **Log play** enables console logging for a normal launch. **Dust II practice**
+  always requests both logging and a 60 FPS cap. Recording adds disk writes.
+- Play a round, quit CS2 and select **Frame report**. The first line uses
+  the last complete CS2 performance summary with average and first-percentile
+  FPS and the 99th-percentile frame time. The second counts slow frames
+  reported by CS2 in the last 8 MiB of the console log, potentially spanning
+  multiple rounds. It flags entries where Client Rendering accounted for
+  over half the exclusive time. A previous log can remain after an unlogged
+  launch. Missing samples cannot establish smooth gameplay.
+- **Copy diagnostics** after a report includes the summary. Keep the original
+  log private. It can contain names, addresses and chat. See the
+  [measurements and limitations](../research/native-pacing.md).
+
+### Upgrading from 0.2.0
 
 If you already installed 0.2.0, replace the app in Applications, close the
 game, then choose **Quit Steam → Repair → Check**. Check should report DXMT
@@ -30,8 +54,7 @@ verified Wine files and keeps the existing game. A later repair can rebuild
 from either verified 0.2.1 slot without downloading the runtime again.
 Steam itself may still need a connection.
 
-For a local test, select **720p** and **Dust II local practice with console
-logging**, then **Play CS2**. This requests a local map with a 60 FPS cap.
+For a local test, select **720p** and **Dust II practice**, then **Play CS2**. This requests a local map with a 60 FPS cap.
 Steam can still synchronize cloud data. CS2 writes logs that can contain
 personal details. Keep them private. The app looks for a fresh local connection
 and checks that the game stays open for 30 seconds. Only the result goes into

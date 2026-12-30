@@ -22,8 +22,13 @@ Choose **Install Steam**, then **Open Steam**. Sign in inside Windows Steam
 and install CS2 from your Library. This creates a separate installation and
 leaves existing games alone.
 
-Upgrading from 0.2.0 to 0.2.1? Close CS2 and select **Quit Steam → Repair →
-Check** for DXMT 0.81. Try **720p** and **Dust II local practice** first.
+Upgrading from 0.2.1? Quit CS2 and Windows Steam before replacing the app.
+The new private shader cache starts empty. For the [frame report](research/native-pacing.md),
+enable **Log play**, play a round, quit CS2 and choose **Frame report**.
+Keep console logs private. Steam Cloud can sync settings across installations.
+
+Upgrading from 0.2.0? Close CS2 and select **Quit Steam → Repair →
+Check** for DXMT 0.81. Try **720p** and **Dust II practice** first.
 The [practice report](research/native-practice.md) covers local rounds on one
 M2 Pro, including frame stalls. Other Macs and competitive play remain unverified.
 
