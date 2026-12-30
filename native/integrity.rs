@@ -5,7 +5,8 @@ use std::{
     fs::{self, File},
     path::Path,
 };
-const RUNTIME: &str = "2d8d76d817a33a5321f5237ab6e3cd287e4c93ae9c7a2df80095759873d5e6e8";
+const PREVIEW_1: &str = "2d8d76d817a33a5321f5237ab6e3cd287e4c93ae9c7a2df80095759873d5e6e8";
+const RUNTIME: &str = "5449d52e18cba3a904176cbf9ffc83e8a4edc6a946394c283237fa92142c41ba";
 
 fn collect(root: &Path, dir: &Path, game: bool, out: &mut Vec<String>) -> Result<()> {
     for entry in fs::read_dir(dir)? {
@@ -56,11 +57,24 @@ fn fingerprint(root: &Path, game: bool) -> Result<String> {
     }
     crate::archive::hash_bytes(manifest.as_bytes())
 }
-pub fn runtime(root: &Path) -> Result<()> {
-    if fingerprint(root, false)? != RUNTIME {
-        return Err(
-            "Runtime contents changed. Choose Repair to restore the verified release.".into(),
-        );
+#[derive(PartialEq, Eq, Clone, Copy)]
+pub enum Release {
+    Preview1,
+    Current,
+}
+pub fn runtime(root: &Path) -> Result<Release> {
+    if !root.symlink_metadata()?.is_dir() {
+        return Err("Unexpected runtime link.".into());
+    }
+    match fingerprint(root, false)?.as_str() {
+        RUNTIME => Ok(Release::Current),
+        PREVIEW_1 => Ok(Release::Preview1),
+        _ => Err("Runtime contents changed. Choose Repair to restore the verified release.".into()),
+    }
+}
+pub fn current(root: &Path) -> Result<()> {
+    if runtime(root)? != Release::Current {
+        return Err("The staged runtime does not match this release.".into());
     }
     Ok(())
 }

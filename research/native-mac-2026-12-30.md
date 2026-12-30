@@ -1,5 +1,8 @@
 # Native Mac installer acceptance record
 
+This record covers 0.2.0. See the [0.2.1 practice and upgrade record](native-practice.md)
+for the newer runtime, support library inventory and game results.
+
 **CONFIRMED** on one Apple M2 Pro, 32 GiB, macOS 27.3.1. Test homes were
 separate folders with spaces in their names under one local Mac account.
 The existing Steam library, launcher and real Wine prefixes were left alone.
