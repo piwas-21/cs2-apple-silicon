@@ -588,7 +588,10 @@ impl Kit {
             status(cmd, 45, "Could not ask Steam to quit")?;
             for _ in 0..15 {
                 if !self.owns_steam() {
-                    return Ok("Steam quit. Your game data is unchanged.".into());
+                    return Ok(
+                        "Windows Steam quit. Steam Cloud may have synced your game settings."
+                            .into(),
+                    );
                 }
                 std::thread::sleep(Duration::from_secs(1))
             }

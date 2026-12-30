@@ -239,13 +239,13 @@ impl Window {
             0.,
             true,
         );
-        let primary = button(view, target, 1, "Install Steam", Rect(478., 17., 179., 42.));
+        let primary = button(view, target, 1, "Install Steam", Rect(484., 17., 164., 42.));
         msg!(primary,"setKeyEquivalent:",(),Id=>ns("\r"));
-        let open = button(view, target, 2, "Steam", Rect(360., 21., 110., 34.));
-        let repair = button(view, target, 3, "Repair", Rect(25., 21., 85., 34.));
-        let restore = button(view, target, 4, "Restore", Rect(107., 21., 90., 34.));
-        let stop = button(view, target, 5, "Quit Steam", Rect(193., 21., 107., 34.));
-        let verify = button(view, target, 6, "Check", Rect(293., 21., 76., 34.));
+        let open = button(view, target, 2, "Steam", Rect(390., 21., 78., 34.));
+        let repair = button(view, target, 3, "Repair", Rect(32., 21., 77., 34.));
+        let restore = button(view, target, 4, "Restore", Rect(115., 21., 83., 34.));
+        let stop = button(view, target, 5, "Quit Steam", Rect(204., 21., 103., 34.));
+        let verify = button(view, target, 6, "Check", Rect(313., 21., 71., 34.));
         let (tx, rx) = channel();
         let can_run = metal && matches!(system, "candidate" | "unvalidated");
         let mut ui = Self {
@@ -314,9 +314,9 @@ impl Window {
         text(
             self.hint,
             if game {
-                "Choose Check to see your graphics version. Upgrading from 0.2.0? Quit Steam and choose Repair for DXMT 0.81. Practice checks a local Dust II connection."
+                "Upgrading from 0.2.0? Quit Steam and choose Repair for DXMT 0.81. Steam Cloud can sync settings across installations, even in local practice."
             } else if ready {
-                "Open Windows Steam and sign in. Select Counter-Strike 2 in your Library and click Install. This window will update when the game is detected."
+                "Open Windows Steam and sign in. Select Counter-Strike 2 in your Library and click Install. Steam Cloud can sync settings across installations."
             } else {
                 "Download Wine, DXMT and Steam into a separate folder on this Mac. Your existing games and macOS Steam library stay where they are. Allow about 90 GiB including CS2."
             },

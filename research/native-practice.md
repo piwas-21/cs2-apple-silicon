@@ -31,8 +31,9 @@ baseline, with separate hashes for the game executable, manifest and registry.
   1797911173 with the complete 0.81 runtime. Steam finished its DirectX setup,
   CS2 initialized sound at 44.1 kHz, and the launcher confirmed a fresh
   Dust II connection and another 30 seconds of process activity. Server
-  logs also confirmed a new round start. This test invoked the app's Rust
-  action from a local harness, without clicking through the UI.
+  logs confirmed a completed round and a 1–0 CT score. This test invoked the
+  app's Rust action from a local harness. The Check button in a copy from
+  the DMG independently verified the installation. Steam recorded CS2 exit code zero, then Quit Steam closed the upgraded client normally.
 - The practice option passes launch arguments to Steam. It checks the mapped
   Wine and game executables, a new console log, Dust II server creation,
   loopback connection and client sign-on in order. It watches for another
