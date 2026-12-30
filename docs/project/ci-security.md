@@ -2,14 +2,14 @@
 
 ## Purpose and evidence
 
-**CONFIRMED from the workflow definitions:** CS2Kit is a Python CLI that configures and diagnoses
-Wine; it is not a renderer or network service. CI therefore tests filesystem boundaries, generated
+CS2Kit includes a Python CLI and a standalone Rust Mac app. CI tests filesystem boundaries, generated
 scripts, configuration, CLI contracts and measurements on synthetic inputs. It must not install or
 launch Wine, Steam or CS2, access a developer's real bottle, submit credentials, or automate game input.
 
 This design adapts the pinned tools, least-privilege jobs, periodic rescans and explicit quality gates
 used in the existing Piwas projects. Service deployment, database, browser-E2E and staging load-test
-jobs do not apply here. The implementation is in [CI](../../.github/workflows/ci.yml),
+jobs do not apply here. The Mac job runs all three Python suites in isolated environments,
+then runs the native tests, packages the Rust app and verifies the local signature and DMG. The implementation is in [CI](../../.github/workflows/ci.yml),
 [CodeQL](../../.github/workflows/codeql.yml), [scheduled audits](../../.github/workflows/security-audit.yml),
 and [Sonar](../../.github/workflows/sonar.yml).
 
@@ -116,10 +116,11 @@ Reassess these decisions if configuration is served remotely or tool manifests b
 
 ## Python 3.9 test-tool exception
 
-**CONFIRMED by the upstream pytest advisory:** pytest 8.4.2, the last compatible version for Python
-3.9, is affected by CVE-2025-71176 / PYSEC-2026-1845. The listed fix is pytest 9.0.3, which requires a
-newer Python. This affects pytest's predictable shared temporary root; pytest is not a runtime
-CS2Kit dependency.
+On 2026-12-30 we rechecked the [upstream advisory](https://github.com/advisories/GHSA-6w46-j5rx-g56g)
+and [release metadata](https://pypi.org/project/pytest/9.0.3/). The fix for CVE-2025-71176 /
+PYSEC-2026-1845 starts at pytest 9.0.3, which requires Python 3.10 or later. Python 3.9 tests
+still need pytest 8.4.2. The 30-day renewal covers only that test tool on that interpreter.
+Keep the Dependabot alert open. Neither the CLI nor the Mac app ships pytest.
 
 [conftest.py](../../tests/conftest.py) sets `basetemp` under a newly created private mode-0700
 `TemporaryDirectory` before pytest initializes its temporary factory. This applies to direct local
@@ -127,7 +128,7 @@ pytest runs as well as CI and avoids the vulnerable shared-root path. A behavior
 actual temporary parent and permissions. Do not remove that hook while supporting pytest 8.
 
 [audit-exceptions.json](../../.github/audit-exceptions.json) records the exact package, version,
-Python target, identifiers, mitigation and expiry **2026-12-31**. The auditor still prints the
+Python target, identifiers, mitigation and expiry **2027-01-30**. The auditor still prints the
 finding as mitigated; it does not use a global advisory-ignore switch. Different versions, packages,
 Python targets, new advisories and expired entries fail closed. Before expiry, re-evaluate whether a
 compatible fix is available or whether to revise the system-Python compatibility strategy.
