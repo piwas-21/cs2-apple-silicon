@@ -32,11 +32,17 @@ pub struct Kit {
 pub enum Action {
     Install,
     Open,
-    Play,
+    Play { log: bool, cap: bool },
     Practice,
+    Report,
     Stop,
     Rollback,
     Check,
+}
+impl Action {
+    fn logging(self) -> bool {
+        matches!(self, Self::Practice | Self::Play { log: true, .. })
+    }
 }
 fn game_args(action: Action, low: bool) -> Vec<&'static str> {
     let mut args = vec![
@@ -50,20 +56,19 @@ fn game_args(action: Action, low: bool) -> Vec<&'static str> {
         "-h",
         if low { "720" } else { "1080" },
     ];
+    if action.logging() {
+        args.push("-condebug");
+    }
+    if matches!(action, Action::Play { cap: true, .. } | Action::Practice) {
+        args.extend(["+fps_max", "60", "+fps_max_ui", "60"]);
+    }
     if action == Action::Practice {
         args.extend([
-            "-condebug",
             "-noborder",
-            "+fps_max",
-            "60",
-            "+fps_max_ui",
-            "60",
             "+game_type",
             "0",
             "+game_mode",
             "0",
-            "+log",
-            "on",
             "+bot_join_after_player",
             "0",
             "+sv_lan",
@@ -83,6 +88,18 @@ fn directory(p: &Path) -> Result<()> {
     }
     if !p.symlink_metadata()?.is_dir() {
         return Err("Expected a private folder, found a link or file.".into());
+    }
+    Ok(())
+}
+fn check_shader_cache(path: &Path) -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    for file in fs::read_dir(path)? {
+        let meta = file?.metadata()?;
+        if !meta.is_file() || meta.nlink() != 1 {
+            return Err(
+                "Unexpected shader cache entry. Check the CS2Kit Mac shaders folder.".into(),
+            );
+        }
     }
     Ok(())
 }
@@ -255,7 +272,8 @@ impl Kit {
             .env("WINEDEBUG", "-all")
             .env("WINEMSYNC", "1")
             .env("WINEESYNC", "0")
-            .env("DXMT_SHADER_CACHE", self.root.join("shaders"))
+            .env("DXMT_SHADER_CACHE", "1")
+            .env("DXMT_SHADER_CACHE_PATH", self.root.join("shaders"))
             .env("MTL_HUD_ENABLED", "0")
             .env_remove("WINEDLLOVERRIDES")
             .env_remove("WINELOADER")
@@ -523,7 +541,11 @@ impl Kit {
             .open(self.root.join("operation.lock"))?;
         lock.try_lock()
             .map_err(|_| "Another CS2Kit operation is running.")?;
-        directory(&self.root.join("shaders"))?;
+        let shaders = self.root.join("shaders");
+        directory(&shaders)?;
+        if !matches!(action, Action::Stop | Action::Report) {
+            check_shader_cache(&shaders)?;
+        }
         if action == Action::Install {
             if preflight::query("/usr/bin/arch", &["-x86_64", "/usr/bin/true"]).is_none() {
                 return Err(
@@ -531,7 +553,7 @@ impl Kit {
                         .into(),
                 );
             }
-            if preflight::free(&self.home).unwrap_or(0) < 20 << 30 {
+            if crate::host::free(&self.home).unwrap_or(0) < 20 << 30 {
                 return Err(
                     "Free at least 20 GiB for setup. CS2 needs more space in Steam.".into(),
                 );
@@ -544,6 +566,9 @@ impl Kit {
             return Err("Invalid Steam installation folder.".into());
         }
         self.check_client()?;
+        if action == Action::Report {
+            return crate::frames::report(&self.console_log()?);
+        }
         if action == Action::Rollback {
             self.wait_idle()?;
             let name = self.slots().get(1).ok_or("No previous runtime.")?.clone();
@@ -600,7 +625,7 @@ impl Kit {
         if !self.owns_steam() {
             idle()?;
         }
-        let launch_game = matches!(action, Action::Play | Action::Practice);
+        let launch_game = matches!(action, Action::Play { .. } | Action::Practice);
         if launch_game {
             if !self.game() {
                 return Err("Install CS2 in the Windows Steam Library first.".into());
@@ -609,19 +634,14 @@ impl Kit {
             crate::integrity::game(&self.root, &self.root.join(CLIENT))?;
             cmd.args(game_args(action, low));
         }
-        let practice = if action == Action::Practice {
+        let practice = if action.logging() {
             let game = self.root.join(CLIENT).join(GAME);
-            if self.owns_process(&game) {
-                return Err("Quit CS2 before starting a new practice session.".into());
+            if self.process_id(&game).is_some() {
+                return Err("Quit CS2 before starting a logged session.".into());
             }
-            let dir = self
-                .root
-                .join(CLIENT)
-                .join("steamapps/common/Counter-Strike Global Offensive/game/csgo");
-            contained(&self.root.join(CLIENT), &dir)?;
-            let path = dir.join("console.log");
+            let path = self.console_log()?;
             let previous = log_header(&path)?;
-            Some((game, path, previous))
+            (action == Action::Practice).then_some((game, path, previous))
         } else {
             None
         };
@@ -646,26 +666,36 @@ impl Kit {
             );
             let mut seen = false;
             let mut misses = 0;
-            let mut connected = None;
             let started = Instant::now();
             while started.elapsed() < Duration::from_secs(120) {
-                if self.owns_process(&game) {
+                if let Some(pid) = self.process_id(&game) {
                     if !seen {
                         report(91, "CS2 started. Waiting for the local Dust II server.");
                         seen = true;
                     }
                     misses = 0;
-                    if let Some(since) = connected {
-                        if Instant::now().duration_since(since) >= Duration::from_secs(30) {
-                            return Ok(
-                                "Dust II connected locally. CS2 stayed open for 30 seconds.".into(),
-                            );
-                        }
-                    } else if local_session(&path, &previous).unwrap_or(false) {
-                        connected = Some(Instant::now());
+                    if local_session(&path, &previous).unwrap_or(false) {
                         report(
                             95,
                             "Dust II connected. Checking that CS2 stays open for 30 seconds.",
+                        );
+                        let window = Duration::from_secs(30);
+                        let since = Instant::now();
+                        let stayed = crate::host::stayed_open(pid, window).unwrap_or_else(|_| {
+                            // Restricted process notifications. Keep the same identity checks.
+                            while let Some(left) = window.checked_sub(since.elapsed()) {
+                                std::thread::sleep(left.min(Duration::from_secs(2)));
+                                if self.process_id(&game) != Some(pid) {
+                                    return false;
+                                }
+                            }
+                            true
+                        });
+                        if !stayed || self.process_id(&game) != Some(pid) {
+                            return Err("CS2 closed or changed during the practice check.".into());
+                        }
+                        return Ok(
+                            "Dust II connected locally. CS2 stayed open for 30 seconds.".into()
                         );
                     }
                 } else if seen {
@@ -688,36 +718,35 @@ impl Kit {
         }
         .into())
     }
-    fn owns_steam(&self) -> bool {
-        self.owns_process(&self.steam())
+    fn console_log(&self) -> Result<PathBuf> {
+        let client = self.root.join(CLIENT);
+        let dir = client.join("steamapps/common/Counter-Strike Global Offensive/game/csgo");
+        contained(&client, &dir)?;
+        Ok(dir.join("console.log"))
     }
-    fn owns_process(&self, exe: &Path) -> bool {
+    fn owns_steam(&self) -> bool {
+        self.process_id(&self.steam()).is_some()
+    }
+    fn process_id(&self, exe: &Path) -> Option<u32> {
         // After Steam replaces and restarts itself ps may no longer expose
         // WINEPREFIX. Require both mapped files by inode. Never signal a PID.
-        let Some(rt) = self.active() else {
-            return false;
-        };
-        let Some(list) = preflight::query("/bin/ps", &["-axww", "-o", "pid=,comm="]) else {
-            return false;
-        };
-        list.lines().any(|l| {
-            let Some((pid, name)) = l.trim().split_once(' ') else {
-                return false;
-            };
+        let rt = self.active()?;
+        let list = preflight::query("/bin/ps", &["-axww", "-o", "pid=,comm="])?;
+        list.lines().find_map(|l| {
+            let (pid, name) = l.trim().split_once(' ')?;
             if !name.trim().rsplit(['/', '\\']).next().is_some_and(|s| {
                 exe.file_name()
                     .is_some_and(|n| n.eq_ignore_ascii_case(std::ffi::OsStr::new(s)))
             }) || !pid.bytes().all(|b| b.is_ascii_digit())
             {
-                return false;
+                return None;
             }
-            let Some(items) = preflight::query(
+            let items = preflight::query(
                 "/usr/sbin/lsof",
                 &["-nP", "-a", "-d", "txt", "-p", pid, "-Fn"],
-            ) else {
-                return false;
-            };
-            matches_client(&items, exe, &rt.join("bin/wine"))
+            )?;
+            let id = pid.parse::<u32>().ok()?;
+            matches_client(&items, exe, &rt.join("bin/wine")).then_some(id)
         })
     }
 }
@@ -836,16 +865,73 @@ mod tests {
     use std::os::unix::fs::symlink;
     #[test]
     fn practice_is_opt_in_and_uses_steam() {
-        let normal = game_args(Action::Play, false);
+        let normal = game_args(
+            Action::Play {
+                log: false,
+                cap: false,
+            },
+            false,
+        );
         assert_eq!(&normal[..2], ["-applaunch", "730"]);
         assert!(normal.ends_with(&["-w", "1920", "-h", "1080"]));
         assert!(!normal.contains(&"-condebug"));
+        let record = game_args(
+            Action::Play {
+                log: true,
+                cap: false,
+            },
+            false,
+        );
+        assert!(record.starts_with(&normal));
+        assert_eq!(&record[normal.len()..], ["-condebug"]);
+        let capped = game_args(
+            Action::Play {
+                log: false,
+                cap: true,
+            },
+            false,
+        );
+        assert!(capped.starts_with(&normal));
+        assert_eq!(
+            &capped[normal.len()..],
+            ["+fps_max", "60", "+fps_max_ui", "60"]
+        );
         let practice = game_args(Action::Practice, true);
+        assert!(practice.contains(&"-condebug"));
+        assert!(!practice.contains(&"+log"));
         assert_eq!(&practice[..2], ["-applaunch", "730"]);
         assert!(practice
             .windows(4)
             .any(|s| s == ["-w", "1280", "-h", "720"]));
         assert!(practice.ends_with(&["+sv_lan", "1", "+map", "de_dust2"]));
+    }
+    #[test]
+    fn shader_cache_rejects_linked_entries() {
+        let kit = sandbox("shaders");
+        let dir = kit.root.join("shaders");
+        directory(&dir).unwrap();
+        let db = dir.join("shaders_320.db");
+        fs::write(&db, "example").unwrap();
+        check_shader_cache(&dir).unwrap();
+        let link = dir.join("shaders_320.db-wal");
+        symlink(&db, &link).unwrap();
+        assert!(check_shader_cache(&dir).is_err());
+        fs::remove_file(link).unwrap();
+        fs::hard_link(&db, kit.root.join("outside")).unwrap();
+        assert!(check_shader_cache(&dir).is_err());
+        fs::remove_dir_all(kit.home).unwrap();
+    }
+    #[test]
+    fn dxmt_uses_a_private_persistent_cache() {
+        use std::ffi::OsStr;
+        let kit = Kit::new("/test home".into());
+        let cmd = kit.wine(&kit.root, "wine");
+        let vars = cmd.get_envs().collect::<std::collections::HashMap<_, _>>();
+        assert_eq!(vars[OsStr::new("DXMT_SHADER_CACHE")], Some(OsStr::new("1")));
+        assert_eq!(
+            vars[OsStr::new("DXMT_SHADER_CACHE_PATH")],
+            Some(kit.root.join("shaders").as_os_str())
+        );
     }
     fn sandbox(label: &str) -> Kit {
         let home = std::env::temp_dir().join(format!("cs2kit-{label}-{}", std::process::id()));

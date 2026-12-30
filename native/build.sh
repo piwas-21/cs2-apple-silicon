@@ -41,7 +41,7 @@ codesign --verify --deep --strict "$app"
 ln -s /Applications "$image/Applications"
 cp "$here/Install.txt" "$image/"
 cp "$root/LICENSE" "$image/LICENSE.txt"
-dmg="$out/CS2Kit-0.2.1-$variant.dmg"
+dmg="$out/CS2Kit-0.2.2-$variant.dmg"
 hdiutil create -quiet -volname "CS2Kit for Mac" -srcfolder "$image" -format UDZO "$dmg"
 if [[ $variant == Release ]]; then
   codesign --timestamp --sign "$identity" "$dmg"

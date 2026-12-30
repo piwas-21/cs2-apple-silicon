@@ -1,7 +1,7 @@
 //! Small typed AppKit bridge for arm64. Only the main thread touches Cocoa.
 //! Objects created with alloc/new live for the lifetime of the single window.
 use crate::{
-    preflight::{self, query},
+    host, preflight,
     runtime::{Action, Kit},
 };
 use std::{
@@ -116,7 +116,7 @@ fn menu(app: Id) {
 
 enum Event {
     Step(u8, String),
-    Done(bool, String),
+    Done(Action, bool, String),
 }
 struct Window {
     kit: Kit,
@@ -133,6 +133,10 @@ struct Window {
     proxy: Id,
     low: Id,
     practice: Id,
+    logging: Id,
+    cap: Id,
+    report: Id,
+    stats: String,
     verify: Id,
     copy: Id,
     rx: Receiver<Event>,
@@ -169,15 +173,13 @@ impl Window {
             "Copy diagnostics",
             Rect(489., 461., 166., 34.),
         );
+        let report = button(view, target, 8, "Frame report", Rect(350., 461., 132., 34.));
         line(view, 426.);
-        let cpu = query("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"])
+        let cpu = host::system_string(c"machdep.cpu.brand_string")
             .unwrap_or_else(|| "Unknown Mac".into());
-        let os = query("/usr/bin/sw_vers", &["-productVersion"]).unwrap_or_default();
-        let ram = query("/usr/sbin/sysctl", &["-n", "hw.memsize"])
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or_default()
-            >> 30;
-        let free = preflight::free(&kit.home);
+        let os = host::system_string(c"kern.osproductversion").unwrap_or_default();
+        let ram = host::memory().unwrap_or_default() >> 30;
+        let free = host::free(&kit.home);
         let rosetta = preflight::rosetta();
         let metal = !unsafe { MTLCreateSystemDefaultDevice() }.is_null();
         let hardware = format!("{cpu}   ·   {ram} GiB   ·   macOS {os}");
@@ -215,16 +217,14 @@ impl Window {
             "Keep Steam proxy discovery for a managed network",
             Rect(32., 197., 550., 27.),
         );
-        let low = check(
-            view,
-            "Use 720p instead of 1080p",
-            Rect(32., 197., 220., 27.),
-        );
+        let low = check(view, "Use 720p", Rect(32., 197., 105., 27.));
         let practice = check(
             view,
-            "Dust II local practice with console logging",
-            Rect(263., 197., 390., 27.),
+            "Dust II practice (60 FPS + logging)",
+            Rect(138., 197., 250., 27.),
         );
+        let logging = check(view, "Log play", Rect(536., 197., 116., 27.));
+        let cap = check(view, "Cap at 60 FPS", Rect(394., 197., 138., 27.));
         let bar = object("NSProgressIndicator");
         msg!(bar,"setIndeterminate:",(),bool=>false);
         msg!(bar,"setMaxValue:",(),f64=>100.);
@@ -263,6 +263,10 @@ impl Window {
             proxy,
             low,
             practice,
+            logging,
+            cap,
+            report,
+            stats: String::new(),
             verify,
             copy,
             rx,
@@ -287,7 +291,7 @@ impl Window {
             } else if !rosetta {
                 "Click Install Rosetta and follow the macOS prompt. Reopen CS2Kit when installation finishes."
             } else if ui.ready {
-                "Steam is installed. Sign in through the Steam window."
+                "Steam is installed. If upgrading from 0.2.0, quit Steam and choose Repair."
             } else if preflight::storage(free) != "estimateMet" {
                 "Allow about 90 GiB for setup and CS2. Check the latest game size in Steam."
             } else {
@@ -314,7 +318,7 @@ impl Window {
         text(
             self.hint,
             if game {
-                "Upgrading from 0.2.0? Quit Steam and choose Repair for DXMT 0.81. Steam Cloud can sync settings across installations, even in local practice."
+                "After a logged session, quit CS2 and choose Frame report. Keep console logs private. Steam Cloud can sync settings across installations, even in practice."
             } else if ready {
                 "Open Windows Steam and sign in. Select Counter-Strike 2 in your Library and click Install. Steam Cloud can sync settings across installations."
             } else {
@@ -339,6 +343,9 @@ impl Window {
         hidden(self.proxy, ready);
         hidden(self.low, !game);
         hidden(self.practice, !game);
+        hidden(self.logging, !game);
+        hidden(self.cap, !game);
+        hidden(self.report, !game);
         hidden(self.bar, !self.busy);
         for o in [
             self.primary,
@@ -350,13 +357,16 @@ impl Window {
             self.proxy,
             self.low,
             self.practice,
+            self.logging,
+            self.cap,
+            self.report,
         ] {
             enabled(o, !self.busy && self.can_run)
         }
     }
     fn click(&mut self, tag: i64) {
         if tag == 7 {
-            let summary=format!("CS2Kit 0.2.1 arm64\n{}\nWine 10, DXMT target 0.81, support 11.23\nSteam installed {} · CS2 present {}\n{}",self.hardware,self.ready,self.last_game,self.history);
+            let summary=format!("CS2Kit 0.2.2 arm64\n{}\nWine 10, DXMT target 0.81, support 11.23\nSteam installed {} · CS2 present {}\n{}{}",self.hardware,self.ready,self.last_game,self.history,self.stats);
             let paste = msg!(class("NSPasteboard"), "generalPasteboard", Id);
             msg!(paste, "clearContents", i64);
             msg!(paste,"setString:forType:",bool,Id=>ns(&summary),Id=>ns("public.utf8-plain-text"));
@@ -381,14 +391,19 @@ impl Window {
         let action = match tag {
             1 if !self.ready => Action::Install,
             1 if self.last_game && check_state(self.practice) => Action::Practice,
-            1 if self.last_game => Action::Play,
+            1 if self.last_game => Action::Play {
+                log: check_state(self.logging),
+                cap: check_state(self.cap),
+            },
             1 | 2 => Action::Open,
             3 => Action::Install,
             4 => Action::Rollback,
             5 => Action::Stop,
             6 => Action::Check,
+            8 => Action::Report,
             _ => return,
         };
+        self.stats.clear();
         let kit = self.kit.clone();
         let tx = self.tx.clone();
         let proxy = check_state(self.proxy);
@@ -410,9 +425,15 @@ impl Window {
             );
             let ok = result.is_ok();
             let m = result.unwrap_or_else(|e| format!("{e}"));
+            let label = if matches!(action, Action::Play { .. }) {
+                "Play".into()
+            } else {
+                format!("{action:?}")
+            };
             let _ = tx.send(Event::Done(
+                action,
                 ok,
-                format!("{m}\n{action:?} · {:.1} s", t.elapsed().as_secs_f64()),
+                format!("{m}\n{label} · {:.1} s", t.elapsed().as_secs_f64()),
             ));
         });
     }
@@ -423,8 +444,11 @@ impl Window {
                     msg!(self.bar,"setDoubleValue:",(),f64=>n as f64);
                     text(self.status, &format!("{n}%   {m}"));
                 }
-                Event::Done(ok, m) => {
+                Event::Done(action, ok, m) => {
                     let (message, time) = m.rsplit_once('\n').unwrap_or((&m, ""));
+                    if ok && action == Action::Report {
+                        self.stats = format!("\n{message}");
+                    }
                     self.history = format!("{time} · {}", if ok { "success" } else { "failed" });
                     text(self.status, message);
                     text(
@@ -436,7 +460,14 @@ impl Window {
                 }
             }
         }
-        if !self.busy && (self.ready != self.kit.installed() || self.last_game != self.kit.game()) {
+        if !self.busy
+            && msg!(
+                msg!(class("NSApplication"), "sharedApplication", Id),
+                "isActive",
+                bool
+            )
+            && (self.ready != self.kit.installed() || self.last_game != self.kit.game())
+        {
             self.refresh()
         }
     }

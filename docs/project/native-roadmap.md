@@ -30,6 +30,10 @@ Treat proposed thresholds and estimates here as planning choices, not measuremen
   The [earlier checker](../../research/native-check-2026-12-29.md) was a prototype.
   The new app uses Rust for the interface and engine management.
 
+- **T-053–054** now have a [standalone D3D11 test and local frame report](../../research/native-pacing.md).
+  The initial cache experiment measured a shorter first pass on the M2 Pro.
+  Steady-state performance and gameplay gains remain unproven.
+
 ## Delivery sequence
 
 | Phase | First deliverable | Depends on | Planning estimate for one engineer |

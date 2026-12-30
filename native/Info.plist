@@ -5,8 +5,8 @@
   <key>CFBundleName</key><string>CS2Kit for Mac</string>
   <key>CFBundleExecutable</key><string>CS2Kit</string>
   <key>CFBundleIdentifier</key><string>org.cs2kit.mac</string>
-  <key>CFBundleVersion</key><string>2</string>
-  <key>CFBundleShortVersionString</key><string>0.2.1</string>
+  <key>CFBundleVersion</key><string>3</string>
+  <key>CFBundleShortVersionString</key><string>0.2.2</string>
   <key>CFBundleIconFile</key><string>cs2kit</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
