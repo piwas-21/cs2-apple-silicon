@@ -9,7 +9,7 @@
   <key>CFBundleShortVersionString</key><string>0.2.0</string>
   <key>CFBundleIconFile</key><string>cs2kit</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

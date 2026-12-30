@@ -11,11 +11,19 @@ Direct3D 11 to Metal — and `cs2kit` sets the whole thing up for you.
 
 ## Install from Finder
 
-The [native Mac preview](native/README.md) is a standalone Apple Silicon app for macOS 15 and later.
-Open its DMG, drag **CS2Kit for Mac** to **Applications**, open it and choose
-**Install Steam**. It uses a separate Windows library and leaves existing games
-alone. The preview is locally signed. See the [device report](research/native-mac-2026-12-30.md)
-for test coverage and limitations.
+[**Download the Mac preview and checksum**](https://github.com/piwas-21/cs2-apple-silicon/releases/tag/v0.2.0-preview.1)
+for Apple Silicon, macOS 15 or later, Rosetta and about 90 GiB free.
+Choose **CS2Kit-0.2.0-Preview.dmg** under Assets. No Terminal required.
+
+The preview has a local signature and no Apple notarization. Read the
+[installation guide](native/README.md) before approving a macOS warning.
+Drag **CS2Kit for Mac** to **Applications**, eject the image and open the app.
+Choose **Install Steam**, then **Open Steam**. Sign in inside Windows Steam
+and install CS2 from your Library. This creates a separate installation and
+leaves existing games alone.
+
+The [device report](research/native-mac-2026-12-30.md) covers setup through
+Steam sign-in on one M2 Pro. Gameplay on this preview remains unverified.
 
 ## Install from source with the existing CLI
 
@@ -62,7 +70,7 @@ To quit everything cleanly (Wine's menu bar only closes a window — Steam puts 
 Every check ends in one line telling you what to run. If that is not enough,
 [docs/troubleshooting.md](docs/troubleshooting.md) covers 31 known failures.
 
-## What to expect
+## Earlier CLI benchmark results
 
 Measured on a MacBook Pro M2 Pro (32 GB, macOS 26.5.2):
 
@@ -77,7 +85,7 @@ being banned for a compatibility layer, and Valve has published no policy either
 
 Also worth knowing: this whole stack is x86-64, and **Rosetta 2 goes away after macOS 27**.
 
-## Requirements
+## CLI requirements
 
 Apple Silicon Mac · macOS 13+ · Rosetta 2 · ~90 GB free · a Steam account that owns nothing special
 (CS2 is free-to-play)
