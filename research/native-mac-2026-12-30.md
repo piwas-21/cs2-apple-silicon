@@ -45,6 +45,7 @@ command specifies macOS 15.0. The optional libvulkan.1.dylib from the CLI
 selection specifies macOS 26.0. No load command for it was found in Wine or
 the selected support files. Wine win32u.so references libMoltenVK.dylib
 directly. Keep MoltenVK and omit the extra loader from the native app’s
-selection. The 44 selected library files total 88,669,532 bytes. The GUI
-can open on macOS 13 and 14 to explain the graphics requirement. On-disk
-targets do not establish that the stack works on every later macOS version.
+selection. The 44 selected library files total 88,669,532 bytes. The public
+DMG requires macOS 15 in Finder and in the executable to match the graphics
+requirement. On-disk targets do not establish that the stack works on every
+later macOS version.
