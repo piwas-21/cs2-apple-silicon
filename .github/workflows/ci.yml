@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
         python: ['3.9', '3.13', '3.14']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,13 +57,13 @@ jobs:
           retention-days: 14
 
   stdlib:
-    name: System Python (${{ matrix.os }})
+    name: System Python and platform tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-15]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,6 +75,24 @@ jobs:
           PYTHONPATH="$PWD" /usr/bin/python3 -S -c 'import cs2kit.cli; cs2kit.cli.build_parser()'
           PYTHONPATH="$PWD" /usr/bin/python3 -S -m cs2kit --help
           ./bin/cs2kit --help
+
+      # Acquire one Apple Silicon machine instead of four independent queues.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: runner.os == 'macOS'
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Mac tests and coverage on each supported interpreter
+        if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          for version in 3.9 3.13 3.14; do
+            echo "::group::Python $version"
+            export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/venv-$version"
+            uv sync --python "$version" --locked --no-build --no-install-project
+            "$UV_PROJECT_ENVIRONMENT/bin/python" -m pytest --cov --cov-fail-under=80 --cov-report=term:skip-covered
+            echo "::endgroup::"
+          done
 
   quality:
     name: Code and workflow quality

@@ -179,3 +179,12 @@ python3 scripts/perf_smoke.py
   explains link/path hazards and extraction resource limits.
 - [Wine's wineserver manual](https://github.com/wine-mirror/wine/blob/master/server/wineserver.man.in)
   defines prefix-selected shutdown, signal options and waiting.
+
+## Mac runner capacity
+
+Each CI run acquires one Apple Silicon host on the macOS 15 image. The system
+Python check runs first, followed by isolated locked environments for 3.9, 3.13
+and 3.14, each with its own 80% coverage gate. The aggregate still requires
+both platform jobs. When GitHub reports that a hosted runner was never
+acquired, retry failed jobs on the same commit. A test failure requires
+investigation before retrying. Never skip Mac coverage to clear the queue.
