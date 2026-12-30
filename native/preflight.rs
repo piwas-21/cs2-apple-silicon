@@ -33,8 +33,8 @@ pub fn storage(bytes: Option<u64>) -> &'static str {
 
 pub fn system(major: Option<u32>) -> &'static str {
     match major {
-        Some(13..=27) => "candidate",
-        Some(0..=12) => "tooOld",
+        Some(15..=27) => "candidate",
+        Some(0..=14) => "tooOld",
         Some(_) => "unvalidated",
         None => "unknown",
     }
@@ -72,7 +72,8 @@ mod tests {
     fn keep_unknown_and_future_systems_explicit() {
         assert_eq!(system(None), "unknown");
         assert_eq!(system(Some(12)), "tooOld");
-        assert_eq!(system(Some(13)), "candidate");
+        assert_eq!(system(Some(14)), "tooOld");
+        assert_eq!(system(Some(15)), "candidate");
         assert_eq!(system(Some(27)), "candidate");
         assert_eq!(system(Some(28)), "unvalidated");
     }

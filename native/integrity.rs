@@ -5,7 +5,7 @@ use std::{
     fs::{self, File},
     path::Path,
 };
-const RUNTIME: &str = "46d9e7a8d50242d2573ee6958c640edf2b8395d6009c66346e48b4b39d263e4e";
+const RUNTIME: &str = "2d8d76d817a33a5321f5237ab6e3cd287e4c93ae9c7a2df80095759873d5e6e8";
 
 fn collect(root: &Path, dir: &Path, game: bool, out: &mut Vec<String>) -> Result<()> {
     for entry in fs::read_dir(dir)? {

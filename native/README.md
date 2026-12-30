@@ -1,7 +1,7 @@
 # CS2Kit for Mac
 
 An Apple Silicon launcher written in Rust. AppKit draws the window. The preview
-uses macOS 13 or later, Metal, Rosetta and about 90 GiB free including the game.
+uses macOS 15 or later, Metal, Rosetta and about 90 GiB free including the game.
 Only an M2 Pro on macOS 27.3.1 has been exercised so far. The game size can change.
 
 ## Install from Finder

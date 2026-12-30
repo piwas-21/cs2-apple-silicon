@@ -1,4 +1,4 @@
-CS2Kit for Mac  •  Apple silicon only
+CS2Kit for Mac  •  Apple silicon and macOS 15 or newer
 
 1. Drag “CS2Kit for Mac” to Applications. Eject the disk image.
 2. Open CS2Kit for Mac in Applications. If this is the developer preview,

@@ -16,7 +16,7 @@ Treat proposed thresholds and estimates here as planning choices, not measuremen
 - **T-035–037** belong to [the installer repair](https://github.com/piwas-21/cs2-apple-silicon/pull/23).
 - **T-038** has a [local inventory tool](../../native/inventory.rs).
   **CONFIRMED** comparing both reviewed archives produced 45 identical target
-  files totaling 89,312,076 bytes. This establishes the inputs for source builds.
+  files totaling 89,312,076 bytes for the CLI. The native runtime uses 44 of them after the deployment target audit.
 - **T-042–045** have a [Rust app](../../native/README.md) using AppKit directly.
   Includes preflight, progress, installation, Steam handoff, launch options,
   runtime verification, graceful shutdown, diagnostics and recovery. Existing
@@ -139,7 +139,7 @@ ad hoc signatures only support development.
 - **T-049.** Maintain a run record per chip, GPU core count, RAM, OS build,
   display, power mode, runtime revision, Steam build, game build, profile and date.
   Start with M1 Air 8 GB, M2 Pro 32 GB, and available M3/M4/M5 base and Pro machines.
-  Include supported macOS 13–27 releases where hardware permits. A missing result
+  Include candidate macOS 15–27 releases where hardware permits. A missing result
   stays unknown. Label pass, fail, blocked and untested separately for each step.
 - **T-050.** Run fresh install, interrupted resume, existing-library migration,
   proxy handling, Steam update, manual sign-in, offline practice, audio, mouse,

@@ -282,7 +282,7 @@ impl Kit {
         directory(&cache)?;
         report(6, "Downloading and verifying Wine 10");
         let wine = ENGINE.get(&cache)?;
-        report(22, "Verifying 45 Mac support libraries");
+        report(22, "Verifying 44 Mac support libraries");
         let (libs, source) = download::support(&cache)?;
         report(38, "Verifying DXMT 0.80 and the Steam installer");
         let dxmt = DXMT.get(&cache)?;

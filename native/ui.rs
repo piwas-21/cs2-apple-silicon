@@ -241,7 +241,7 @@ impl Window {
         let stop = button(view, target, 5, "Quit Steam", Rect(193., 21., 107., 34.));
         let verify = button(view, target, 6, "Check", Rect(293., 21., 76., 34.));
         let (tx, rx) = channel();
-        let can_run = metal && system != "tooOld";
+        let can_run = metal && matches!(system, "candidate" | "unvalidated");
         let mut ui = Self {
             kit,
             heading,
@@ -275,6 +275,8 @@ impl Window {
             status,
             if !metal {
                 "No usable Metal device was detected."
+            } else if !can_run {
+                "The Metal runtime requires macOS 15 or newer. Check Software Update before installing."
             } else if !rosetta {
                 "Click Install Rosetta and follow the macOS prompt. Reopen CS2Kit when installation finishes."
             } else if ui.ready {

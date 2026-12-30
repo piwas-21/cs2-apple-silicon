@@ -240,7 +240,7 @@ pub fn unpack(mut file: File, root: &Path, kind: Kind) -> Result<()> {
                 Err("Incomplete Wine engine.".into())
             }
             Kind::Metal if seen.len() != 9 => Err("Incomplete DXMT release.".into()),
-            Kind::Support(_) if seen.len() != 45 => Err("Missing support libraries.".into()),
+            Kind::Support(_) if seen.len() != 44 => Err("Missing support libraries.".into()),
             Kind::Support(_) => verify_libs(root),
             _ => Ok(()),
         }
@@ -286,7 +286,7 @@ mod tests {
     }
     #[test]
     fn mapping() {
-        assert_eq!(LIBS.lines().count(), 45);
+        assert_eq!(LIBS.lines().count(), 44);
         for row in LIBS.lines() {
             let r: Vec<_> = row.split('\t').collect();
             assert_eq!(r.len(), 3);

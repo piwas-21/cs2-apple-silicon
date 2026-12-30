@@ -11,7 +11,7 @@ Direct3D 11 to Metal — and `cs2kit` sets the whole thing up for you.
 
 ## Install from Finder
 
-The [native Mac preview](native/README.md) is a standalone Apple Silicon app.
+The [native Mac preview](native/README.md) is a standalone Apple Silicon app for macOS 15 and later.
 Open its DMG, drag **CS2Kit for Mac** to **Applications**, open it and choose
 **Install Steam**. It uses a separate Windows library and leaves existing games
 alone. The preview is locally signed. See the [device report](research/native-mac-2026-12-30.md)
