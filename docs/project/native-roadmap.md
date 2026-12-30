@@ -6,8 +6,9 @@ installer while native features earn parity. The goal is a Mac app that can inst
 repair and launch a managed runtime without a checkout, Python or Homebrew.
 
 **CONFIRMED** [fresh installation evidence](../../research/runtime-support-2026-12-29.md)
-covers setup and Steam's sign-in window on one M2 Pro. **UNKNOWN** other machines,
-actual login and game performance with that library selection. The original
+covers setup and Steam's sign-in window on one M2 Pro. The follow-up
+[practice run](../../research/native-practice.md) covers manual Steam login,
+the DXMT update and local rounds. Other Macs remain unverified. The original
 [measured results](measured-results.md) describe a different package set.
 Treat proposed thresholds and estimates here as planning choices, not measurements.
 
@@ -16,10 +17,12 @@ Treat proposed thresholds and estimates here as planning choices, not measuremen
 - **T-035–037** belong to [the installer repair](https://github.com/piwas-21/cs2-apple-silicon/pull/23).
 - **T-038** has a [local inventory tool](../../native/inventory.rs).
   **CONFIRMED** comparing both reviewed archives produced 45 identical target
-  files totaling 89,312,076 bytes for the CLI. The native runtime uses 44 of them after the deployment target audit.
+  files totaling 89,312,076 bytes for the CLI. The native runtime went from
+  44 in 0.2.0 to 39 in 0.2.1. Source builds and independent hosting remain open.
 - **T-042–045** have a [Rust app](../../native/README.md) using AppKit directly.
   Includes preflight, progress, installation, Steam handoff, launch options,
-  runtime verification, graceful shutdown, diagnostics and recovery. Existing
+  runtime verification, graceful shutdown, diagnostics, optional Dust II startup
+  checks, offline runtime repair and rollback across graphics versions. Existing
   libraries remain separate. Migration and cancellation still need work.
 - **T-046–054** have a [device and package record](../../research/native-mac-2026-12-30.md).
   The DMG has a local signature. Developer ID, notarization, multi-device

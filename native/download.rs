@@ -24,8 +24,8 @@ url:"https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.23/wine-sta
 sha:"a0ed1eb91bdb90e255c62c4ad60521ac4b7b88bbb8759775c61d8921ef5eed63",
 root:"Wine Staging.app/Contents/Resources/wine/lib/"};
 pub const DXMT: Source = Source {
-    url: "https://github.com/3Shain/DXMT/releases/download/v0.80/dxmt-v0.80-builtin.tar.gz",
-    sha: "8f260e36b5739e68f3bad613381441385c4dc7b85b78ba8de653d5a6a264529d",
+    url: "https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz",
+    sha: "476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3",
     root: "",
 };
 pub const STEAM: Source = Source {

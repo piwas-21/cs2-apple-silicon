@@ -132,6 +132,7 @@ struct Window {
     stop: Id,
     proxy: Id,
     low: Id,
+    practice: Id,
     verify: Id,
     copy: Id,
     rx: Receiver<Event>,
@@ -216,8 +217,13 @@ impl Window {
         );
         let low = check(
             view,
-            "Use 1280 × 720 instead of 1920 × 1080",
-            Rect(32., 197., 550., 27.),
+            "Use 720p instead of 1080p",
+            Rect(32., 197., 220., 27.),
+        );
+        let practice = check(
+            view,
+            "Dust II local practice with console logging",
+            Rect(263., 197., 390., 27.),
         );
         let bar = object("NSProgressIndicator");
         msg!(bar,"setIndeterminate:",(),bool=>false);
@@ -227,19 +233,19 @@ impl Window {
         line(view, 99.);
         let detail = label(
             view,
-            "Wine 10   ·   DXMT 0.80   ·   Windows Steam",
+            "Wine 10   ·   DXMT target 0.81   ·   Windows Steam",
             Rect(34., 62., 616., 25.),
             13.,
             0.,
             true,
         );
-        let primary = button(view, target, 1, "Install Steam", Rect(478., 17., 179., 42.));
+        let primary = button(view, target, 1, "Install Steam", Rect(484., 17., 164., 42.));
         msg!(primary,"setKeyEquivalent:",(),Id=>ns("\r"));
-        let open = button(view, target, 2, "Steam", Rect(360., 21., 110., 34.));
-        let repair = button(view, target, 3, "Repair", Rect(25., 21., 85., 34.));
-        let restore = button(view, target, 4, "Restore", Rect(107., 21., 90., 34.));
-        let stop = button(view, target, 5, "Quit Steam", Rect(193., 21., 107., 34.));
-        let verify = button(view, target, 6, "Check", Rect(293., 21., 76., 34.));
+        let open = button(view, target, 2, "Steam", Rect(390., 21., 78., 34.));
+        let repair = button(view, target, 3, "Repair", Rect(32., 21., 77., 34.));
+        let restore = button(view, target, 4, "Restore", Rect(115., 21., 83., 34.));
+        let stop = button(view, target, 5, "Quit Steam", Rect(204., 21., 103., 34.));
+        let verify = button(view, target, 6, "Check", Rect(313., 21., 71., 34.));
         let (tx, rx) = channel();
         let can_run = metal && matches!(system, "candidate" | "unvalidated");
         let mut ui = Self {
@@ -256,6 +262,7 @@ impl Window {
             stop,
             proxy,
             low,
+            practice,
             verify,
             copy,
             rx,
@@ -307,9 +314,9 @@ impl Window {
         text(
             self.hint,
             if game {
-                "Launch through Steam. Keep macOS Steam away from this library. Use Check to verify runtime files or Repair to install a fresh copy."
+                "Upgrading from 0.2.0? Quit Steam and choose Repair for DXMT 0.81. Steam Cloud can sync settings across installations, even in local practice."
             } else if ready {
-                "Open Windows Steam and sign in. Select Counter-Strike 2 in your Library and click Install. This window will update when the game is detected."
+                "Open Windows Steam and sign in. Select Counter-Strike 2 in your Library and click Install. Steam Cloud can sync settings across installations."
             } else {
                 "Download Wine, DXMT and Steam into a separate folder on this Mac. Your existing games and macOS Steam library stay where they are. Allow about 90 GiB including CS2."
             },
@@ -331,6 +338,7 @@ impl Window {
         hidden(self.open, !game);
         hidden(self.proxy, ready);
         hidden(self.low, !game);
+        hidden(self.practice, !game);
         hidden(self.bar, !self.busy);
         for o in [
             self.primary,
@@ -341,13 +349,14 @@ impl Window {
             self.verify,
             self.proxy,
             self.low,
+            self.practice,
         ] {
             enabled(o, !self.busy && self.can_run)
         }
     }
     fn click(&mut self, tag: i64) {
         if tag == 7 {
-            let summary=format!("CS2Kit 0.2.0 arm64\n{}\nWine 10, DXMT 0.80, support 11.23\nSteam installed {} · CS2 present {}\n{}",self.hardware,self.ready,self.last_game,self.history);
+            let summary=format!("CS2Kit 0.2.1 arm64\n{}\nWine 10, DXMT target 0.81, support 11.23\nSteam installed {} · CS2 present {}\n{}",self.hardware,self.ready,self.last_game,self.history);
             let paste = msg!(class("NSPasteboard"), "generalPasteboard", Id);
             msg!(paste, "clearContents", i64);
             msg!(paste,"setString:forType:",bool,Id=>ns(&summary),Id=>ns("public.utf8-plain-text"));
@@ -371,6 +380,7 @@ impl Window {
         }
         let action = match tag {
             1 if !self.ready => Action::Install,
+            1 if self.last_game && check_state(self.practice) => Action::Practice,
             1 if self.last_game => Action::Play,
             1 | 2 => Action::Open,
             3 => Action::Install,
@@ -419,7 +429,7 @@ impl Window {
                     text(self.status, message);
                     text(
                         self.detail,
-                        &format!("Wine 10   ·   DXMT 0.80   ·   {}", self.history),
+                        &format!("Wine 10   ·   DXMT target 0.81   ·   {}", self.history),
                     );
                     self.busy = false;
                     self.refresh()

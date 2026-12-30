@@ -21,6 +21,22 @@ Only an M2 Pro on macOS 27.3.1 has been exercised so far. The game size can chan
    The launcher requests windowed 1080p or 720p through Steam. If Steam asks
    you to log in, finish there and use its Play button.
 
+### Changes in 0.2.1
+
+If you already installed 0.2.0, replace the app in Applications, close the
+game, then choose **Quit Steam → Repair → Check**. Check should report DXMT
+0.81. The first upgrade needs the new graphics download. Setup reuses
+verified Wine files and keeps the existing game. A later repair can rebuild
+from either verified 0.2.1 slot without downloading the runtime again.
+Steam itself may still need a connection.
+
+For a local test, select **720p** and **Dust II local practice with console
+logging**, then **Play CS2**. This requests a local map with a 60 FPS cap.
+Steam can still synchronize cloud data. CS2 writes logs that can contain
+personal details. Keep them private. The app looks for a fresh local connection
+and checks that the game stays open for 30 seconds. Only the result goes into
+diagnostics. This check cannot judge image quality, sound or controls.
+
 ## Recovery
 
 - **Check** verifies the installed runtime against the release fingerprint,
@@ -31,7 +47,8 @@ Only an M2 Pro on macOS 27.3.1 has been exercised so far. The game size can chan
 - Quit CS2, then click **Quit Steam**. It sends a normal shutdown request only
   when this copy of Wine and the Steam executable can both be identified.
   If the app cannot confirm ownership, use Steam’s own Exit menu.
-- **Repair** restages Wine, DXMT and support libraries using verified downloads,
+- **Repair** restages Wine, DXMT and support libraries from verified local files
+  or checked downloads,
   reapplies bottle settings and installs Steam if missing. It keeps games
   and account data. **Restore** switches back to the preceding verified runtime
   after a repair. It cannot undo Steam updates or roll back game data.
