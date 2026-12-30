@@ -79,6 +79,7 @@ def audit_module():
 
 def test_pytest_uses_a_private_parent_instead_of_the_predictable_shared_root(tmp_path):
     parent = tmp_path.parent.parent
+    assert tmp_path.parent.name == 'data'
     assert parent.name.startswith('cs2kit-tests-')
     assert stat.S_IMODE(parent.stat().st_mode) == 0o700
     assert parent.stat().st_uid == os.getuid()
@@ -91,9 +92,9 @@ def test_audit_exception_does_not_hide_unrelated_or_expired_findings(change):
     report = {'dependencies': [{'name': 'pytest', 'version': '8.4.2',
         'vulns': [{'id': 'PYSEC-2026-1845', 'aliases': []}]}]}
     version = '3.9.6'
-    today = datetime.date(2026, 11, 2)
+    today = datetime.date(2027, 1, 30)
     if change == 'expired':
-        today = datetime.date(2027, 1, 1)
+        today = datetime.date(2027, 1, 31)
     elif change == 'different_package':
         report['dependencies'][0]['name'] = 'other'
     elif change == 'different_version':
@@ -110,5 +111,7 @@ def test_audit_reports_only_the_exact_mitigated_compatibility_finding(capsys):
     exceptions = json.loads((ROOT / '.github/audit-exceptions.json').read_text())
     report = {'dependencies': [{'name': 'pytest', 'version': '8.4.2',
         'vulns': [{'id': 'PYSEC-2026-1845', 'aliases': []}]}]}
-    assert module.unmitigated(report, '3.9.6', exceptions, datetime.date(2026, 11, 2)) == []
+    assert len(exceptions) == 1
+    assert set(exceptions[0]['ids']) == {'PYSEC-2026-1845', 'GHSA-6w46-j5rx-g56g', 'CVE-2025-71176'}
+    assert module.unmitigated(report, '3.9.6', exceptions, datetime.date(2027, 1, 30)) == []
     assert 'MITIGATED, time-limited' in capsys.readouterr().out

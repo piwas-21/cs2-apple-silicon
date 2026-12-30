@@ -9,11 +9,19 @@ out="$(mktemp -d "$root/dist/mac.XXXXXXXX")"
 image="$out/image"
 app="$image/CS2Kit for Mac.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
-export MACOSX_DEPLOYMENT_TARGET=13.0
+export MACOSX_DEPLOYMENT_TARGET=15.0
 rustc --edition 2021 -D warnings --test "$here/main.rs" -o "$out/check-tests"
 "$out/check-tests"
 rm "$out/check-tests"
-rustc --edition 2021 -D warnings -O -C strip=symbols "$here/main.rs" -o "$app/Contents/MacOS/CS2Kit"
+# Panic locations survive symbol stripping. Remap the source directory before signing.
+binary="$app/Contents/MacOS/CS2Kit"
+rustc --edition 2021 -D warnings -O -C strip=symbols --remap-path-prefix "$here=native" "$here/main.rs" -o "$binary"
+if LC_ALL=C grep -aF -e "$here" -e '/Users/' -e '/private/var/folders/' "$binary" >/dev/null; then
+  echo 'Unexpected local build path in the Mac executable' >&2
+  exit 1
+else
+  test "$?" -eq 1
+fi
 cp "$root/assets/cs2kit.icns" "$app/Contents/Resources/"
 cp "$here/Info.plist" "$app/Contents/"
 plutil -lint "$app/Contents/Info.plist"
