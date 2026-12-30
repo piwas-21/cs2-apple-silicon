@@ -1,6 +1,8 @@
 //! Single Apple Silicon executable. No Rust package registry or bundled frameworks.
 mod archive;
 mod download;
+mod frames;
+mod host;
 mod integrity;
 mod preflight;
 mod runtime;
